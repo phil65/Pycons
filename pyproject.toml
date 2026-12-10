@@ -36,7 +36,7 @@ classifiers = [
   "Typing :: Typed",
 ]
 dependencies = [
-  "anyenv[httpx2]>=3.1.1",
+  "anyenv[httpx2]>=4.0.0",
   # Only add below (Copier)
   "platformdirs>=4.14.10",
   "universal-pathlib>=0.3.11",

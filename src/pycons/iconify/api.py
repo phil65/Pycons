@@ -42,7 +42,7 @@ from pycons.iconify.iconify_types import (
 if TYPE_CHECKING:
     from collections.abc import Generator, Iterable, Mapping
 
-    from anyenv.download.http_types import ParamsType
+    from anyenv.http.http_types import ParamsType
 
     from pycons.iconify.iconify_types import Flip, Rotation
 
