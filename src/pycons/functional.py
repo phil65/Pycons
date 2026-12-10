@@ -1,7 +1,5 @@
 """Functional API for looking up font icons."""
 
-import asyncio
-
 # Re-export the Icon class with absolute import
 from typing import TYPE_CHECKING
 
@@ -29,8 +27,14 @@ async def get_icon(icon_name: str) -> Icon:
 
 
 def get_icon_sync(icon_name: str) -> Icon:
-    """Synchronous version of `get_icon`."""
-    return asyncio.run(get_icon(icon_name))
+    """Synchronous version of `get_icon`.
+
+    Also works when called from code running inside an event loop: the lookup then
+    runs in a separate thread, blocking the caller until it is done.
+    """
+    from anyenv import run_sync
+
+    return run_sync(get_icon(icon_name))
 
 
 async def get_icon_from_iconify_id(iconify_id: str) -> Icon:

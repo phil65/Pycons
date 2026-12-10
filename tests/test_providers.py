@@ -197,3 +197,14 @@ def test_get_icon_sync(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(FontRegistry, "get_icon", fake_get_icon)
     assert functional.get_icon_sync("fa.heart") == "fa.heart"
+
+
+async def test_get_icon_sync_inside_running_loop(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Regression: asyncio.run raised RuntimeError when called from async code."""
+    from pycons.font_providers.registry import FontRegistry
+
+    async def fake_get_icon(self: FontRegistry, icon_spec: str) -> str:
+        return icon_spec
+
+    monkeypatch.setattr(FontRegistry, "get_icon", fake_get_icon)
+    assert functional.get_icon_sync("fa.heart") == "fa.heart"
