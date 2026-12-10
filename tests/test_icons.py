@@ -29,7 +29,8 @@ async def test_standard_provider_format(icon_id, provider_name):
     """Test fetching icons using standard provider format."""
     registry = FontRegistry()
     icon = await registry.get_icon(icon_id)
-    assert icon.character, f"{provider_name} icon has no character"
+    # Icon fonts use the Private Use Area (Phosphor icons were U+0000 before)
+    assert ord(icon.character) >= 0xE000, f"{provider_name} icon has no character"  # noqa: PLR2004
     assert icon.ttf_path.exists(), f"{provider_name} font file does not exist"
 
 
@@ -52,7 +53,8 @@ async def test_standard_provider_format(icon_id, provider_name):
 async def test_iconify_format(iconify_id, provider_name):
     """Test fetching icons using Iconify format."""
     icon = await get_icon_from_iconify_id(iconify_id)
-    assert icon.character, f"{provider_name} icon has no character"
+    # Icon fonts use the Private Use Area (Phosphor icons were U+0000 before)
+    assert ord(icon.character) >= 0xE000, f"{provider_name} icon has no character"  # noqa: PLR2004
     assert icon.ttf_path.exists(), f"{provider_name} font file does not exist"
 
 

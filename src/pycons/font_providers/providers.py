@@ -149,17 +149,19 @@ class CodiconsProvider(FontProvider):
 
 
 class PhosphorProvider(FontProvider):
-    """Provider for Phosphor icons."""
+    """Provider for Phosphor icons (regular weight)."""
 
     NAME: ClassVar[str] = "phosphor"
     PREFIX: ClassVar[str] = "ph"
     DISPLAY_NAME: ClassVar[str] = "Phosphor Icons"
+    # 2: the mapping comes from regular/selection.json (pycons <= 1.2 cached U+0000 for all)
+    CACHE_REVISION: ClassVar[int] = 2
 
     VERSION_URL = "https://api.github.com/repos/phosphor-icons/web/tags"
 
     def get_download_urls(self, version: str) -> tuple[str, str]:
-        base = f"https://raw.githubusercontent.com/phosphor-icons/web/{version}"
-        return (f"{base}/src/regular/Phosphor.ttf", f"{base}/src/Phosphor.json")
+        base = f"https://raw.githubusercontent.com/phosphor-icons/web/{version}/src/regular"
+        return (f"{base}/Phosphor.ttf", f"{base}/selection.json")
 
     async def get_latest_version(self) -> str:
         # data = await fetch_url(self.VERSION_URL, use_cache=self.use_cache)
@@ -169,18 +171,21 @@ class PhosphorProvider(FontProvider):
         return "master"
 
     def process_mapping(self, mapping_data: bytes) -> dict[str, str]:
-        """Process the Phosphor.json mapping file."""
+        """Process the IcoMoon `selection.json` that the regular font is built from.
+
+        Each icon is reachable by its tags and its name; a name can hold several
+        comma-separated aliases (e.g. "folder,folder-notch").
+        """
         data = load_json(mapping_data, return_type=dict)
-
-        # Get the regular icon set's icons (first set in iconSets array)
-        icons = data["iconSets"][0]["icons"]
-
-        # Create mapping from tag to unicode point
-        return {
-            tag: hex(icon["grid"])  # Convert grid number to hex string
-            for icon in icons
-            for tag in icon["tags"]  # Each icon can have multiple tags
-        }
+        mapping: dict[str, str] = {}
+        for entry in data["icons"]:
+            code = hex(entry["properties"]["code"])
+            mapping.update(dict.fromkeys(entry.get("icon", {}).get("tags", []), code))
+        for entry in data["icons"]:
+            code = hex(entry["properties"]["code"])
+            names = entry["properties"]["name"].split(",")
+            mapping.update(dict.fromkeys((n.strip() for n in names if n.strip()), code))
+        return mapping
 
 
 class RemixProvider(FontProvider):
@@ -215,20 +220,13 @@ class ElusiveIconsProvider(FontProvider):
     PREFIX: ClassVar[str] = "el"
     DISPLAY_NAME: ClassVar[str] = "Elusive Icons"
 
-    # No need for version URL as we're using a static version
     VERSION_URL = "https://api.github.com/repos/dovy/elusive-icons/tags"
     BASE_URL = "https://raw.githubusercontent.com/dovy/elusive-icons/master"
     CSS_PATTERN = r'\.el-([^:]+):before\s*{\s*content:\s*"\\([^"]+)"\s*;\s*}'
 
     async def get_latest_version(self) -> str:
-        """Get latest version, or use 'master' if API fails."""
-        try:
-            data = await fetch_url(self.VERSION_URL, use_cache=self.use_cache)
-            tags = load_json(data, return_type=list)
-            return tags[0]["name"].lstrip("v")
-        except Exception:  # noqa: BLE001
-            # Fall back to master branch if API fails
-            return "master"
+        """Return "master": the repository has no tags, the files come from master."""
+        return "master"
 
     def get_download_urls(self, version: str) -> tuple[str, str]:
         """Get URLs for font file and CSS."""
