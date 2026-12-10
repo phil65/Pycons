@@ -160,3 +160,49 @@ def _async_value(value: str) -> Callable:
         return value
 
     return get
+
+
+def _refuse_renames(monkeypatch: pytest.MonkeyPatch, times: int) -> list[Path]:
+    """Make `Path.replace` fail `times` times like Windows does for an open target."""
+    original = Path.replace
+    refused: list[Path] = []
+
+    def replace(self: Path, target):
+        if len(refused) < times:
+            refused.append(Path(target))
+            msg = "Access is denied"
+            raise PermissionError(13, msg)
+        return original(self, target)
+
+    monkeypatch.setattr(Path, "replace", replace)
+    monkeypatch.setattr(registry_module.time, "sleep", lambda _: None)
+    return refused
+
+
+async def test_rename_is_retried_while_windows_refuses_it(
+    downloads: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Regression: a parallel reader of versions.json made the rename fail on Windows."""
+    refused = _refuse_renames(monkeypatch, times=3)
+    icon = await FontRegistry().get_icon("fa.heart")
+    assert icon.character == "\uf004"
+    assert len(refused) == 3  # noqa: PLR2004
+    assert not [p for p in icon.ttf_path.parent.iterdir() if p.name.endswith(".tmp")]
+
+
+async def test_unrecordable_version_does_not_fail_the_lookup(
+    downloads: list[str], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Recording the version is an optimization: a failure is logged, the icon is served."""
+    original = registry_module._write_atomic
+
+    def write(path: Path, data: bytes) -> None:
+        if path.name == "versions.json":
+            msg = "Access is denied"
+            raise PermissionError(13, msg)
+        original(path, data)
+
+    monkeypatch.setattr(registry_module, "_write_atomic", write)
+    icon = await FontRegistry().get_icon("fa.heart")
+    assert icon.character == "\uf004"
+    assert not (tmp_path / "versions.json").exists()

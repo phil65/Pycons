@@ -4,6 +4,7 @@ import logging
 import os
 from pathlib import Path
 import tempfile
+import time
 from typing import TYPE_CHECKING, Any
 
 from anyenv import load_json
@@ -31,10 +32,28 @@ def _write_atomic(path: Path, data: bytes) -> None:
     tmp = Path(name)
     try:
         tmp.write_bytes(data)
-        tmp.replace(path)
+        _replace(tmp, path)
     except BaseException:
         tmp.unlink(missing_ok=True)
         raise
+
+
+def _replace(src: Path, dst: Path, attempts: int = 10) -> None:
+    """Rename `src` onto `dst`, retrying briefly while Windows refuses it.
+
+    Windows does not replace a file that another process (or thread) has open or is
+    replacing at the same moment (PermissionError); that lasts only as long as the
+    other side's read or rename.
+    """
+    for attempt in range(attempts):
+        try:
+            src.replace(dst)
+        except PermissionError:
+            if attempt == attempts - 1:
+                raise
+            time.sleep(0.02 * (attempt + 1))
+        else:
+            return
 
 
 def _provider_for_prefix(prefix: str) -> FontProvider:
@@ -128,7 +147,10 @@ class FontRegistry:
         """Record the version of a cached font (no await: safe within one event loop)."""
         versions = self._read_versions()
         versions[name] = {"version": version, "revision": revision}
-        _write_atomic(self.versions_file, json.dumps(versions, indent=2).encode())
+        try:
+            _write_atomic(self.versions_file, json.dumps(versions, indent=2).encode())
+        except OSError as exc:  # only an optimization: the next use checks the version again
+            logger.warning("Could not record the version of font %s: %s", name, exc)
 
     def _write_ttf(self, name: str, data: bytes) -> None:
         """Write TTF file to disk."""
