@@ -177,3 +177,23 @@ def test_get_logger() -> None:
     logger = get_logger("test", "DEBUG")
     assert logger.name == "pycons.test"
     assert logger.level == 10  # noqa: PLR2004
+
+
+async def test_get_icon_entry_points(monkeypatch: pytest.MonkeyPatch) -> None:
+    from pycons.font_providers.registry import FontRegistry
+
+    async def fake_get_icon(self: FontRegistry, icon_spec: str) -> str:
+        return icon_spec
+
+    monkeypatch.setattr(FontRegistry, "get_icon", fake_get_icon)
+    assert await functional.get_icon("fa.heart") == "fa.heart"
+
+
+def test_get_icon_sync(monkeypatch: pytest.MonkeyPatch) -> None:
+    from pycons.font_providers.registry import FontRegistry
+
+    async def fake_get_icon(self: FontRegistry, icon_spec: str) -> str:
+        return icon_spec
+
+    monkeypatch.setattr(FontRegistry, "get_icon", fake_get_icon)
+    assert functional.get_icon_sync("fa.heart") == "fa.heart"

@@ -91,3 +91,189 @@ def test_icon_set() -> None:
     data = api.icon_set("fa-brands")
     assert data["prefix"] == "fa-brands"
     assert "github" in data["icons"]
+
+
+class Recorder:
+    """Stand-in for an anyenv *_sync helper: records the calls, returns `result`."""
+
+    def __init__(self, result: Any) -> None:
+        self.result = result
+        self.calls: list[tuple[str, dict[str, Any]]] = []
+
+    def __call__(self, url: str, **kwargs: Any) -> Any:
+        self.calls.append((url, kwargs))
+        return self.result
+
+
+@pytest.fixture
+def no_redirects(monkeypatch: pytest.MonkeyPatch) -> None:
+    api._resolve_redirects.cache_clear()
+    monkeypatch.setattr(anyenv, "request_sync", lambda *a, **kw: FakeResponse(200))
+
+
+def test_svg_params(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake = Recorder(b"<svg/>")
+    monkeypatch.setattr(anyenv, "get_bytes_sync", fake)
+    assert api.svg("mdi", "home", color="red", height=24, rotate=90, box=True) == b"<svg/>"
+    url, kwargs = fake.calls[0]
+    assert url == f"{api.DEFAULT_API_ROOT}/mdi/home.svg"
+    assert kwargs["params"] == {"color": "red", "height": 24, "rotate": "90deg", "box": 1}
+    api.svg("mdi:home", rotate=1, flip="horizontal")
+    assert fake.calls[1][1]["params"] == {"rotate": 1, "flip": "horizontal"}
+
+
+def test_css_params_and_missing_icons(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake = Recorder(".icon--mdi {}\n/* Could not find icon: nope */\n")
+    monkeypatch.setattr(anyenv, "get_text_sync", fake)
+    with pytest.warns(UserWarning, match="nope"):
+        api.css("mdi", "home", "nope", selector=".i-{name}", pseudo=True, square=True)
+    url, kwargs = fake.calls[0]
+    assert url == f"{api.DEFAULT_API_ROOT}/mdi.css"
+    assert kwargs["params"] == {
+        "icons": "home,nope",
+        "selector": ".i-{name}",
+        "pseudo": 1,
+        "square": 1,
+    }
+
+
+def test_icon_data_url(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake = Recorder({"prefix": "mdi", "icons": {}})
+    monkeypatch.setattr(anyenv, "get_json_sync", fake)
+    api.icon_data("mdi", "home", "file")
+    assert fake.calls[0][0] == f"{api.DEFAULT_API_ROOT}/mdi.json?icons=home,file"
+
+
+def test_search_params(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake = Recorder({"icons": []})
+    monkeypatch.setattr(anyenv, "get_json_sync", fake)
+    api.search("home", limit=32, start=0, prefixes=["mdi", "fa6-"], category="General")
+    assert fake.calls[0][1]["params"] == {
+        "query": "home",
+        "limit": 32,
+        "start": 0,
+        "prefixes": "mdi,fa6-",
+        "category": "General",
+    }
+    api.search("home", prefixes="mdi")
+    assert fake.calls[1][1]["params"] == {"query": "home", "prefix": "mdi"}
+
+
+def test_keywords_params(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake = Recorder({"matches": []})
+    monkeypatch.setattr(anyenv, "get_json_sync", fake)
+    with pytest.warns(UserWarning, match="Ignoring keyword"):
+        api.keywords(prefix="hom", keyword="arrow")
+    api.keywords(keyword="arrow")
+    assert [kwargs["params"] for _, kwargs in fake.calls] == [
+        {"prefix": "hom"},
+        {"keyword": "arrow"},
+    ]
+
+
+def test_last_modified(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake = Recorder({"lastModified": {"mdi": 1737398331}})
+    monkeypatch.setattr(anyenv, "get_json_sync", fake)
+    assert api.last_modified("mdi") == {"mdi": 1737398331}
+    assert fake.calls[0][1]["params"] == {"prefixes": "mdi"}
+
+
+@pytest.mark.parametrize(
+    ("key", "match"),
+    [((), "at least one"), (("mdi-home",), "prefix:name"), (("mdi", "a", "b"), "1 or 2")],
+)
+def test_split_prefix_name_errors(key: tuple[str, ...], match: str) -> None:
+    with pytest.raises(ValueError, match=match):
+        api._split_prefix_name(key)
+
+
+def test_split_prefix_name() -> None:
+    assert api._split_prefix_name(("mdi:account",)) == ("mdi", "account")
+    assert api._split_prefix_name(("mdi:a",), allow_many=True) == ("mdi", ("a",))
+    assert api._split_prefix_name(("mdi", "a", "b"), allow_many=True) == ("mdi", ("a", "b"))
+
+
+def test_cdn_fallback_on_server_error(monkeypatch: pytest.MonkeyPatch, no_redirects: None) -> None:
+    monkeypatch.setenv(api.CDN_ROOT_ENV, "https://a.example.com,https://b.example.com")
+    urls: list[str] = []
+
+    def get_json(url: str, **kwargs: Any) -> Any:
+        urls.append(url)
+        if url.startswith("https://a."):
+            return _raise_status(503)()
+        return {"prefix": "mdi", "icons": {}}
+
+    monkeypatch.setattr(anyenv, "get_json_sync", get_json)
+    assert api.icon_set("mdi")["prefix"] == "mdi"
+    assert urls == [
+        "https://a.example.com/@iconify-json/mdi/icons.json",
+        "https://b.example.com/@iconify-json/mdi/icons.json",
+    ]
+
+
+def test_cdn_not_found_is_final(monkeypatch: pytest.MonkeyPatch, no_redirects: None) -> None:
+    monkeypatch.setenv(api.CDN_ROOT_ENV, "https://a.example.com,https://b.example.com")
+    fail = _raise_status(404)
+    urls: list[str] = []
+
+    def get_json(url: str, **kwargs: Any) -> Any:
+        urls.append(url)
+        return fail()
+
+    monkeypatch.setattr(anyenv, "get_json_sync", get_json)
+    with pytest.raises(IconNotFoundError):
+        api.icon_set("nope")
+    assert len(urls) == 1
+
+
+def test_resolve_redirects(monkeypatch: pytest.MonkeyPatch) -> None:
+    api._resolve_redirects.cache_clear()
+    responses = {
+        "https://cdn.example.com/@iconify-json/mdi/info.json": FakeResponse(
+            302, {"location": "/@iconify-json/mdi@1.2.3/info.json"}
+        ),
+        "https://cdn.example.com/@iconify-json/mdi@1.2.3/info.json": FakeResponse(200),
+    }
+    monkeypatch.setattr(anyenv, "request_sync", lambda method, url, **kw: responses[url])
+    resolved = api._resolve_redirects("https://cdn.example.com/@iconify-json/mdi/info.json")
+    assert resolved == "https://cdn.example.com/@iconify-json/mdi@1.2.3/info.json"
+
+
+def test_resolve_redirects_offline(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A network error keeps the URL, so cached responses stay usable."""
+    api._resolve_redirects.cache_clear()
+
+    def offline(*args: Any, **kwargs: Any) -> Any:
+        msg = "offline"
+        raise anyenv.RequestError(msg)
+
+    monkeypatch.setattr(anyenv, "request_sync", offline)
+    assert api._resolve_redirects("https://cdn.example.com/x") == "https://cdn.example.com/x"
+    api._resolve_redirects.cache_clear()
+
+
+def test_collection_shape(monkeypatch: pytest.MonkeyPatch) -> None:
+    files = {
+        "icons.json": {
+            "prefix": "x",
+            "icons": {"a": {"body": ""}, "b": {"body": ""}, "old": {"body": "", "hidden": True}},
+            "aliases": {"a2": {"parent": "a"}, "gone": {"parent": "b", "hidden": True}},
+        },
+        "info.json": {"name": "X Icons"},
+        "metadata.json": {"categories": {"Cat": ["a", "old"]}, "prefixes": {"a": "A"}},
+        "chars.json": {"f101": "a"},
+    }
+    monkeypatch.setattr(api, "_package_json", lambda package, file, return_type: files[file])
+    result = api.collection("x", info=True, chars=True)
+    assert result == {
+        "prefix": "x",
+        "total": 2,
+        "title": "X Icons",
+        "uncategorized": ["b"],
+        "categories": {"Cat": ["a"]},
+        "hidden": ["old", "gone"],
+        "aliases": {"a2": "a"},
+        "prefixes": {"a": "A"},
+        "info": {"name": "X Icons"},
+        "chars": {"f101": "a"},
+    }
