@@ -14,12 +14,16 @@ to emoji "ASCII" icons. Python >= 3.14, HTTP via `anyenv`.
 - `src/pycons/functional.py`: `get_icon("prefix.name")`, `get_icon_sync`, and
   `get_icon_from_iconify_id("mdi:home")`, which maps Iconify prefixes to font provider prefixes.
 - `src/pycons/font_providers/`:
-  - `base.py`: `FontProvider` ABC (`NAME`, `PREFIX`, `DISPLAY_NAME`, `get_latest_version`,
-    `get_download_urls`, `process_mapping`).
+  - `base.py`: `FontProvider` ABC (`NAME`, `PREFIX`, `DISPLAY_NAME`, `CACHE_REVISION`,
+    `get_latest_version`, `get_download_urls`, `process_mapping`).
   - `providers.py`: concrete providers plus the `PROVIDERS` dict (keyed by `NAME`).
-    Font Awesome is pinned to 6.7.2 (7.x ships no TTFs).
+    Font Awesome is pinned to 6.7.2 (7.x ships no TTFs), Codicons to 0.0.36 (later releases
+    ship no TTF); Phosphor reads `src/regular/selection.json` (IcoMoon format, next to the TTF).
   - `registry.py`: `FontRegistry` downloads TTF + mapping files into the user cache dir,
-    writes a `name -> hex codepoint` JSON per font and returns `Icon` objects.
+    writes a `name -> hex codepoint` JSON per font (atomically: temp file + rename) and returns
+    `Icon` objects. `versions.json` records `{name: {version, revision}}` per downloaded font,
+    so cached fonts need no network; a record with an older `CACHE_REVISION` (or a pycons
+    <= 1.2 cache without a record, for providers with a revision > 1) is downloaded again.
   - `models.py`: `FontInfo` and `Icon` dataclasses.
 - `src/pycons/utils.py`: `fetch_url` (anyenv, cached 1 week, adds `GITHUB_TOKEN`/`GH_TOKEN`
   for GitHub URLs), `_CACHE_DIR` (platformdirs `user_cache_dir("Pycons", False)`), CSS codepoint parser.
@@ -47,7 +51,7 @@ by prefix -> `get_font` (download if missing) -> read mapping JSON -> `Icon(char
 | Download / cache behaviour | `src/pycons/font_providers/registry.py`, `src/pycons/utils.py` |
 | Iconify API / CDN calls | `src/pycons/iconify/api.py` |
 | File-type emoji | `src/pycons/asciicons.py` |
-| Tests | `tests/test_icons.py`, `tests/test_iconify_api.py` |
+| Tests | `tests/test_registry.py` (cache, offline), `tests/test_providers.py` (mapping parsers), `tests/test_iconify_api.py`, `tests/test_favicon.py`, `tests/test_asciicons.py`, `tests/test_icons.py` (network) |
 | CI | `.github/workflows/build.yml`, `.github/workflows/documentation.yml` |
 
 ## Commands
@@ -59,13 +63,14 @@ uv run pytest -m "not network"       # offline subset
 uv run ruff check . && uv run ruff format --check .
 uv run ty check                      # type check (src only, warnings fail)
 uv run deptry src                    # dependency check
-uv run mkdocs-mknodes build          # docs (duty: `uv run duty build`, `serve`)
+uv run mknodes build                 # docs (duty: `uv run duty build`, `serve`)
 uv build
 ```
 
 `duties.py` also has `update` (`uv lock --upgrade` + sync), `lint`, `lint_check`, `clean`
 (`git clean -dfX`) and `version` (bumps version, commits, tags).
-Pre-commit hooks (prek) run ruff, tombi, `ty check` and pytest on commit.
+Pre-commit hooks (prek) run ruff, tombi and `ty check` on commit, pytest on push (`prek install`
+sets up the pre-commit, commit-msg and pre-push hooks). CI runs the tests in parallel (`-n auto`).
 
 ## Conventions
 
@@ -85,7 +90,11 @@ Pre-commit hooks (prek) run ruff, tombi, `ty check` and pytest on commit.
   `@pytest.mark.network`. Set `GITHUB_TOKEN` to avoid GitHub API rate limits.
 - Env vars: `PYCONS_ICONIFY_API` (API root), `PYCONS_ICONIFY_CDN` (comma-separated CDN roots),
   `GITHUB_TOKEN` / `GH_TOKEN`.
-- Downloaded fonts are cached in the user cache dir and not re-downloaded; delete it to refresh.
+- Downloaded fonts are cached in the user cache dir (platformdirs `user_cache_dir("Pycons", False)`)
+  and not re-downloaded; delete it to refresh. When a provider's source or mapping format changes,
+  bump its `CACHE_REVISION` so existing caches are replaced.
+- `favicon.py` only builds URLs; `favicon_io` and `favicon_ninja` no longer serve favicons
+  (checked 2026-12-10), Yandex only answers sizes 16, 32 and 120.
 - The public Iconify API is rate-limited; bulk data must come from the CDN path.
-- Docs are the mkdocs-mknodes default site: `README.md` is the index page, API pages are
-  generated; `docs/` is empty.
+- Docs are the mknodes default site: `README.md` is the index page, API pages are
+  generated; `docs/` is empty. `mknodes.lock` (pinned external inputs) is tracked.

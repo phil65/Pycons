@@ -34,14 +34,14 @@ URLs and pick emoji icons for file paths.
 pip install pycons
 ```
 
-Requires Python 3.13+.
+Requires Python 3.14+.
 
 ## Quickstart
 
 ### Icon fonts
 
 Icons are addressed as `prefix.name`. The font and its codepoint mapping are downloaded on
-first use and cached in the user cache directory.
+first use and cached in the user cache directory; cached fonts work offline.
 
 ```python
 import asyncio
@@ -108,7 +108,8 @@ get_path_ascii_icon("script.py")  # "🐍"
 - 11 icon fonts behind one `prefix.name` lookup, with async and sync APIs
 - Cached downloads; set `GITHUB_TOKEN` to avoid GitHub rate limits when fetching fonts
 - Typed Iconify wrapper: SVG, CSS, search, keywords, icon data and full icon sets
-- Favicon URL builder for Google, DuckDuckGo, Icon Horse, Yandex, favicon.io and favicon.ninja
+- Favicon URL builder for Google, DuckDuckGo, Icon Horse and Yandex (the `favicon_io` and
+  `favicon_ninja` providers no longer serve favicons)
 - Emoji icons for files and folders by extension (works with `upath` paths)
 
 ## Documentation
