@@ -3,7 +3,7 @@ from pathlib import Path
 import re
 
 import anyenv
-from appdirs import user_cache_dir
+from platformdirs import user_cache_dir
 
 
 _CACHE_TIMEOUT = 30 * 24 * 60 * 60

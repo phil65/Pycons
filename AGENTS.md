@@ -22,7 +22,7 @@ to emoji "ASCII" icons. Python >= 3.14, HTTP via `anyenv`.
     writes a `name -> hex codepoint` JSON per font and returns `Icon` objects.
   - `models.py`: `FontInfo` and `Icon` dataclasses.
 - `src/pycons/utils.py`: `fetch_url` (anyenv, cached 1 week, adds `GITHUB_TOKEN`/`GH_TOKEN`
-  for GitHub URLs), `_CACHE_DIR` (appdirs `user_cache_dir("Pycons")`), CSS codepoint parser.
+  for GitHub URLs), `_CACHE_DIR` (platformdirs `user_cache_dir("Pycons", False)`), CSS codepoint parser.
 - `src/pycons/iconify/`: synchronous Iconify wrapper.
   - `api.py`: per-icon calls (`svg`, `css`, `icon_data`, `search`, `keywords`,
     `last_modified`, `iconify_version`) hit the Iconify API; collection-level calls
