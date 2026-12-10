@@ -1,4 +1,5 @@
 from typing import Literal
+import warnings
 
 
 IconProvider = Literal[
@@ -20,7 +21,9 @@ def get_favicon(
 
     Args:
         url: The URL (or bare domain, like "github.com") to get the favicon for.
-        provider: The provider to use for the favicon.
+        provider: The provider to use for the favicon. `favicon_io` and `favicon_ninja`
+            are deprecated (both services stopped serving favicons) and will be removed
+            in pycons 2.0.
         size: Size of the favicon in pixels (not supported by all providers)
     """
     from urllib.parse import urlsplit
@@ -41,9 +44,19 @@ def get_favicon(
             closest_size = min(valid_sizes, key=lambda x: abs(x - size))
             return f"https://favicon.yandex.net/favicon/{domain}?size={closest_size}"
         case "favicon_io":
+            _warn_dead_provider(provider)
             return f"https://favicon.io/favicon/{domain}"
         case "favicon_ninja":
+            _warn_dead_provider(provider)
             return f"https://favicon.ninja/icon?url={domain}&size={size}"
         case _:
             msg = f"Invalid provider: {provider}"
             raise ValueError(msg)
+
+
+def _warn_dead_provider(provider: str) -> None:
+    msg = (
+        f"The {provider!r} favicon provider no longer serves favicons and will be removed "
+        "in pycons 2.0; use 'duckduckgo' (the default), 'google', 'iconhorse' or 'yandex'."
+    )
+    warnings.warn(msg, DeprecationWarning, stacklevel=3)

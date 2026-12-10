@@ -41,3 +41,16 @@ def test_favicon_yandex_sizes(size: int, expected: int) -> None:
     """Regression: Yandex answers sizes other than 16, 32 and 120 with HTTP 400."""
     url = get_favicon("github.com", "yandex", size)
     assert url == f"https://favicon.yandex.net/favicon/github.com?size={expected}"
+
+
+@pytest.mark.parametrize(
+    ("provider", "expected"),
+    [
+        ("favicon_io", "https://favicon.io/favicon/github.com"),
+        ("favicon_ninja", "https://favicon.ninja/icon?url=github.com&size=32"),
+    ],
+)
+def test_dead_providers_are_deprecated(provider: str, expected: str) -> None:
+    with pytest.warns(DeprecationWarning, match="removed in pycons 2.0") as record:
+        assert get_favicon("github.com", provider) == expected  # ty: ignore[invalid-argument-type]
+    assert record[0].filename == __file__  # points at the caller
