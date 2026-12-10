@@ -1,6 +1,10 @@
 import asyncio
 import json
-from typing import TYPE_CHECKING
+import logging
+import os
+from pathlib import Path
+import tempfile
+from typing import TYPE_CHECKING, Any
 
 from anyenv import load_json
 
@@ -10,9 +14,35 @@ from pycons.utils import _CACHE_DIR, fetch_url
 
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from pycons.font_providers.base import FontProvider
+
+
+logger = logging.getLogger(__name__)
+
+
+def _write_atomic(path: Path, data: bytes) -> None:
+    """Write via a temporary file in the same directory, then rename it onto `path`.
+
+    Readers (also other processes) see the old file or the complete new one, and an
+    interrupted write leaves no truncated file behind that would be taken for cached.
+    """
+    fd, name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
+    os.close(fd)
+    tmp = Path(name)
+    try:
+        tmp.write_bytes(data)
+        tmp.replace(path)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
+
+
+def _provider_for_prefix(prefix: str) -> FontProvider:
+    provider = next((p for p in PROVIDERS.values() if prefix == p.PREFIX), None)
+    if not provider:
+        msg = f"No provider found for prefix {prefix!r}"
+        raise ValueError(msg)
+    return provider
 
 
 class FontRegistry:
@@ -30,24 +60,41 @@ class FontRegistry:
     async def get_fonts(self, names: list[str]) -> list[FontInfo]:
         """Get multiple fonts in parallel.
 
-        Returns a list of FontInfo objects, with None for any fonts that failed to load.
+        Returns the FontInfo objects of the fonts that loaded; failures are logged
+        and left out.
         """
         results = await asyncio.gather(
             *(self.get_font(name) for name in names), return_exceptions=True
         )
-
+        for name, result in zip(names, results, strict=True):
+            if isinstance(result, BaseException):
+                logger.warning("Could not load font %s: %s", name, result)
         return [result for result in results if isinstance(result, FontInfo)]
 
     async def get_font(self, name: str) -> FontInfo:
-        """Get font info, downloading if necessary."""
+        """Get font info, downloading the font if it is not cached yet.
+
+        A cached font needs no network access: its version is recorded in
+        `versions.json` when it is downloaded.
+        """
         provider = PROVIDERS[name]
-        # Get latest version
-        version = await provider.get_latest_version()
-        # Get or download font files
         ttf_path = self.fonts_dir / f"{name}.ttf"
         mapping_path = self.mappings_dir / f"{name}.json"
-        if not ttf_path.exists() or not mapping_path.exists():
-            await self._download_font(name, version)
+        cached = ttf_path.exists() and mapping_path.exists()
+        record = self._read_versions().get(name) if cached else None
+        if (
+            isinstance(record, dict)
+            and record.get("revision") == provider.CACHE_REVISION
+            and isinstance(record.get("version"), str)
+        ):
+            version = record["version"]
+        else:
+            version = await provider.get_latest_version()
+            # pycons <= 1.2 kept no record: keep its files unless the provider changed since
+            legacy = cached and record is None and provider.CACHE_REVISION == 1
+            if not legacy:
+                await self._download_font(name, version)
+            self._record_version(name, version, provider.CACHE_REVISION)
         return FontInfo(
             name=name,
             prefix=provider.PREFIX,
@@ -69,10 +116,23 @@ class FontRegistry:
             self._process_and_write_mapping(name, provider, mapping_data),
         )
 
+    def _read_versions(self) -> dict[str, Any]:
+        """Return the recorded versions of the cached fonts (name -> record)."""
+        try:
+            data = json.loads(self.versions_file.read_text("utf-8"))
+        except OSError, ValueError:
+            return {}
+        return data if isinstance(data, dict) else {}
+
+    def _record_version(self, name: str, version: str, revision: int) -> None:
+        """Record the version of a cached font (no await: safe within one event loop)."""
+        versions = self._read_versions()
+        versions[name] = {"version": version, "revision": revision}
+        _write_atomic(self.versions_file, json.dumps(versions, indent=2).encode())
+
     def _write_ttf(self, name: str, data: bytes) -> None:
         """Write TTF file to disk."""
-        ttf_path = self.fonts_dir / f"{name}.ttf"
-        ttf_path.write_bytes(data)
+        _write_atomic(self.fonts_dir / f"{name}.ttf", data)
 
     async def _process_and_write_mapping(
         self, name: str, provider: FontProvider, data: bytes
@@ -84,7 +144,7 @@ class FontRegistry:
 
     def _write_json(self, path: Path, data: dict) -> None:
         """Write JSON file to disk."""
-        path.write_text(json.dumps(data, indent=2))
+        _write_atomic(path, json.dumps(data, indent=2).encode())
 
     async def get_icon(self, icon_spec: str) -> Icon:
         """Get an icon by its specification (e.g. 'fa.home')."""
@@ -94,12 +154,7 @@ class FontRegistry:
             msg = f"Invalid icon spec {icon_spec!r}. Expected format: 'prefix.name'"
             raise ValueError(msg) from err
 
-        # Find provider by prefix
-        provider = next((p for p in PROVIDERS.values() if prefix == p.PREFIX), None)
-        if not provider:
-            msg = f"No provider found for prefix {prefix!r}"
-            raise ValueError(msg)
-
+        provider = _provider_for_prefix(prefix)
         # Get font info which ensures font is downloaded
         font_info = await self.get_font(provider.NAME)
         text = font_info.mapping_path.read_text("utf-8")
@@ -117,11 +172,15 @@ class FontRegistry:
         )
 
     async def get_mapping(self, prefix: str) -> dict[str, str]:
-        """Get character mapping for a font prefix."""
+        """Get the character mapping (name -> hex codepoint) for a font prefix (e.g. "fa").
+
+        Downloads the font if it is not cached yet.
+        """
         if prefix not in self._mapping_cache:
-            mapping_path = self.mappings_dir / f"{prefix}.json"
-            with mapping_path.open("r") as f:
-                self._mapping_cache[prefix] = load_json(f, return_type=dict)
+            provider = _provider_for_prefix(prefix)
+            font_info = await self.get_font(provider.NAME)
+            text = font_info.mapping_path.read_text("utf-8")
+            self._mapping_cache[prefix] = load_json(text, return_type=dict)
         return self._mapping_cache[prefix]
 
     async def get_character(self, icon_name: str) -> str:

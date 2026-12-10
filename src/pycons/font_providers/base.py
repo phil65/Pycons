@@ -11,6 +11,9 @@ class FontProvider(ABC):
     NAME: ClassVar[str]
     PREFIX: ClassVar[str]
     DISPLAY_NAME: ClassVar[str]
+    # Bump when cached files of an older pycons must be downloaded again
+    # (changed source or mapping format).
+    CACHE_REVISION: ClassVar[int] = 1
 
     def __init__(self, use_cache: bool = True) -> None:
         super().__init__()
