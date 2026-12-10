@@ -220,16 +220,14 @@ def get_path_ascii_icon(path: str | os.PathLike[str]) -> str:
     if path_obj.is_dir():
         return AsciiIcon.FOLDER
 
+    # Check full filename for special cases (".env", ".gitignore")
+    name_lower = path_obj.name.lower()
+    if name_lower in EXTENSION_MAP:
+        return EXTENSION_MAP[name_lower]
+
     # Handle hidden files (Unix-style)
     if path_obj.name.startswith("."):
         return AsciiIcon.HIDDEN
 
     # Get extension and return corresponding icon or default
-    extension = path_obj.suffix.lower()
-    name_lower = path_obj.name.lower()
-
-    # Check full filename for special cases
-    if name_lower in EXTENSION_MAP:
-        return EXTENSION_MAP[name_lower]
-
-    return EXTENSION_MAP.get(extension, AsciiIcon.FILE)
+    return EXTENSION_MAP.get(path_obj.suffix.lower(), AsciiIcon.FILE)
