@@ -116,6 +116,8 @@ def test_provider_prefixes_are_unique() -> None:
         ("material-symbols:home-rounded", "msr.home"),
         ("material-symbols:home-sharp", "mss.home"),
         ("material-symbols:home", "mso.home"),
+        ("material-symbols:home-outline-rounded", "msr.home"),
+        ("material-symbols:home-outline-sharp", "mss.home"),
     ],
 )
 async def test_iconify_id_mapping(

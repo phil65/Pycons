@@ -71,21 +71,17 @@ async def get_icon_from_iconify_id(iconify_id: str) -> Icon:
         "el": "el",  # Elusive
     }
 
-    # Special handling for material-symbols
+    # Iconify's material-symbols set names the style family by a suffix ("-rounded",
+    # "-sharp", none for Outlined) and the unfilled variant by "-outline" in front of it
+    # ("home-outline-rounded"). The fonts are separate per family and draw the unfilled
+    # glyph by default, so both suffixes get removed.
     if namespace == "material-symbols":
-        if icon_name.endswith("-outline"):
-            prefix = "mso"  # Material Symbols Outlined
-            name = icon_name[:-8]  # Remove "-outline" suffix
-        elif icon_name.endswith("-rounded"):
-            prefix = "msr"  # Material Symbols Rounded
-            name = icon_name[:-8]  # Remove "-rounded" suffix
-        elif icon_name.endswith("-sharp"):
-            prefix = "mss"  # Material Symbols Sharp
-            name = icon_name[:-6]  # Remove "-sharp" suffix
-        else:
-            # Default to outlined if no style suffix
-            prefix = "mso"
-            name = icon_name
+        name, prefix = icon_name, "mso"
+        for suffix, family_prefix in (("-rounded", "msr"), ("-sharp", "mss")):
+            if name.endswith(suffix):
+                name, prefix = name.removesuffix(suffix), family_prefix
+                break
+        name = name.removesuffix("-outline")
     else:
         # For other namespaces, look up the mapping
         prefix = namespace_map.get(namespace)

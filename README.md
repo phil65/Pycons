@@ -68,7 +68,7 @@ icon = asyncio.run(get_icon_from_iconify_id("material-symbols:home-rounded"))
 | --- | --- | --- |
 | `fa` / `fas` / `fab` | Font Awesome 6 Regular / Solid / Brands | `fa6-regular` / `fa6-solid` / `fa6-brands` |
 | `mdi` | Community Material Design Icons | `mdi` |
-| `mso` / `msr` / `mss` | Google Material Symbols Outlined / Rounded / Sharp | `material-symbols` (`-outline`, `-rounded`, `-sharp` suffix) |
+| `mso` / `msr` / `mss` | Google Material Symbols Outlined / Rounded / Sharp | `material-symbols` (`-rounded` / `-sharp` suffix, `-outline` before it) |
 | `msc` | VS Code Codicons | `codicon` |
 | `ph` | Phosphor | `ph` |
 | `ri` | Remix Icon | `ri` |
