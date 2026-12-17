@@ -23,12 +23,21 @@ if TYPE_CHECKING:
         # Regression: names in EXTENSION_MAP were shadowed by the hidden-file rule
         (".gitignore", AsciiIcon.GIT),
         (".env", AsciiIcon.ENV),
+        ("data.json", AsciiIcon.JSON),
+        ("uv.lock", AsciiIcon.LOCK),
     ],
 )
 def test_path_ascii_icon(tmp_path: Path, name: str, icon: AsciiIcon) -> None:
     path = tmp_path / name
     path.write_text("")
     assert get_path_ascii_icon(path) == icon
+
+
+def test_ascii_icon_has_no_aliases() -> None:
+    """Every AsciiIcon member must have a distinct emoji (no Enum aliases)."""
+    assert len(AsciiIcon) == len(AsciiIcon.__members__)
+    assert AsciiIcon.JSON.name == "JSON"
+    assert AsciiIcon.LOCK.name == "LOCK"
 
 
 def test_path_ascii_icon_dir_and_symlink(tmp_path: Path) -> None:

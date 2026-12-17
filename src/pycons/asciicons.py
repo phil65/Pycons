@@ -1,6 +1,6 @@
 """Ascii icons for different file types."""
 
-from enum import StrEnum
+from enum import StrEnum, unique
 from typing import TYPE_CHECKING, Final
 
 
@@ -8,13 +8,14 @@ if TYPE_CHECKING:
     import os
 
 
+@unique
 class AsciiIcon(StrEnum):
     """ASCII icons for different file types."""
 
     # Default icons
     FOLDER = "📁"
     FILE = "📄"
-    HIDDEN = "🔒"
+    HIDDEN = "👻"
     SYMLINK = "🔗"
 
     # Documents
@@ -40,14 +41,14 @@ class AsciiIcon(StrEnum):
     KOTLIN = "🎳"
 
     # Config & Data
-    JSON = "📊"
+    JSON = "🗂️"
     CSV = "📑"
     XML = "📐"
     YAML = "⚙️"
     INI = "🔧"
     ENV = "🔐"
     SQL = "🗄️"
-    TOML = "⚡"
+    TOML = "🔩"
 
     # Media
     IMAGE = "🖼️"
@@ -57,17 +58,17 @@ class AsciiIcon(StrEnum):
     MODEL_3D = "💠"
 
     # Design
-    PSD = "🎨"
+    PSD = "🖍️"
     AI = "🖌️"
     SKETCH = "✏️"
-    FIGMA = "🎯"
+    FIGMA = "🧩"
 
     # Archives
     ARCHIVE = "📦"
     BACKUP = "💾"
 
     # Executables & Binaries
-    EXECUTABLE = "⚙️"
+    EXECUTABLE = "🚀"
     DLL = "🔌"
     BINARY = "👾"
 
