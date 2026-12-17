@@ -77,9 +77,11 @@ class CommunityMaterialDesignProvider(FontProvider):
     NAME: ClassVar[str] = "material"
     PREFIX: ClassVar[str] = "mdi"
     DISPLAY_NAME: ClassVar[str] = "Material Design Icons"
+    # 2: download from the resolved v{version} tag instead of moving master
+    CACHE_REVISION: ClassVar[int] = 2
 
     VERSION_URL = "https://api.github.com/repos/Templarian/MaterialDesign-Webfont/tags"
-    BASE_URL = "https://raw.githubusercontent.com/Templarian/MaterialDesign-Webfont/master"
+    BASE_URL = "https://raw.githubusercontent.com/Templarian/MaterialDesign-Webfont"
     CSS_PATTERN = r'\.mdi-([^:]+):before\s*{\s*content:\s*"(.+)"\s*}'
 
     async def get_latest_version(self) -> str:
@@ -90,9 +92,10 @@ class CommunityMaterialDesignProvider(FontProvider):
         return tags[0]["name"].lstrip("v")
 
     def get_download_urls(self, version: str) -> tuple[str, str]:
+        ref = version if version.startswith("v") else f"v{version}"
         return (
-            f"{self.BASE_URL}/fonts/materialdesignicons-webfont.ttf",
-            f"{self.BASE_URL}/css/materialdesignicons.css",
+            f"{self.BASE_URL}/{ref}/fonts/materialdesignicons-webfont.ttf",
+            f"{self.BASE_URL}/{ref}/css/materialdesignicons.css",
         )
 
     def process_mapping(self, mapping_data: bytes) -> dict[str, str]:
@@ -127,25 +130,25 @@ class CodiconsProvider(FontProvider):
     NAME: ClassVar[str] = "codicons"
     PREFIX: ClassVar[str] = "msc"
     DISPLAY_NAME: ClassVar[str] = "VS Code Codicons"
+    # 2: unpinned from 0.0.36; tracks @vscode/codicons via jsDelivr (TTF + CSS)
+    CACHE_REVISION: ClassVar[int] = 2
 
-    VERSION_URL = "https://api.github.com/repos/microsoft/vscode-codicons/releases/latest"
+    VERSION_URL = "https://data.jsdelivr.com/v1/packages/npm/@vscode/codicons/resolved"
+    BASE_URL = "https://cdn.jsdelivr.net/npm/@vscode/codicons"
+    CSS_PATTERN = r'^\.codicon-([^:]+)::?before\s*\{\s*content:\s*"(.+?)";?\s*\}$'
 
     async def get_latest_version(self) -> str:
-        # data = await fetch_url(self.VERSION_URL, use_cache=self.use_cache)
-        # release_info = load_json(data, return_type=dict)
-        # return release_info["tag_name"].lstrip("v")
-        # Pinned to 0.0.36 - later versions don't include TTF in releases
-        return "0.0.36"
+        """Get latest published `@vscode/codicons` version from jsDelivr."""
+        data = await fetch_url(self.VERSION_URL, use_cache=self.use_cache)
+        info = load_json(data, return_type=dict)
+        return info["version"]
 
     def get_download_urls(self, version: str) -> tuple[str, str]:
-        return (
-            f"https://github.com/microsoft/vscode-codicons/releases/download/{version}/codicon.ttf",
-            f"https://raw.githubusercontent.com/microsoft/vscode-codicons/{version}/src/template/mapping.json",
-        )
+        base = f"{self.BASE_URL}@{version}/dist"
+        return (f"{base}/codicon.ttf", f"{base}/codicon.css")
 
     def process_mapping(self, mapping_data: bytes) -> dict[str, str]:
-        data = load_json(mapping_data, return_type=dict)
-        return {name.lower(): hex(code) for name, code in data.items()}
+        return extract_unicode_from_css(mapping_data, self.CSS_PATTERN)
 
 
 class PhosphorProvider(FontProvider):

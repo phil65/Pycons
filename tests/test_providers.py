@@ -67,6 +67,14 @@ def test_material_design_css_mapping() -> None:
     assert mapping == {"ab-testing": "0xf01c9", "home": "0xf02dc"}
 
 
+def test_material_design_urls_use_version_tag() -> None:
+    provider = CommunityMaterialDesignProvider()
+    ttf_url, css_url = provider.get_download_urls("7.4.47")
+    assert "/v7.4.47/fonts/materialdesignicons-webfont.ttf" in ttf_url
+    assert "/v7.4.47/css/materialdesignicons.css" in css_url
+    assert provider.get_download_urls("v7.4.47") == (ttf_url, css_url)
+
+
 def test_material_symbols_codepoints_mapping() -> None:
     data = b"10k e951\narrow_back e5c4\n\n"
     mapping = GoogleMaterialSymbolsOutlinedProvider().process_mapping(data)
@@ -74,8 +82,30 @@ def test_material_symbols_codepoints_mapping() -> None:
 
 
 def test_codicons_mapping() -> None:
-    mapping = CodiconsProvider().process_mapping(b'{"Add": 60000}')
-    assert mapping == {"add": "0xea60"}
+    css = (
+        b'.codicon-Add:before { content: "\\ea60" }\n'
+        b'.codicon-plus:before { content: "\\ea60" }\n'
+        b'.codicon-home::before { content: "\\eb06"; }\n'
+    )
+    mapping = CodiconsProvider().process_mapping(css)
+    assert mapping == {"add": "0xea60", "plus": "0xea60", "home": "0xeb06"}
+
+
+def test_codicons_urls_use_jsdelivr_version() -> None:
+    ttf_url, css_url = CodiconsProvider().get_download_urls("0.0.46-24")
+    assert ttf_url == "https://cdn.jsdelivr.net/npm/@vscode/codicons@0.0.46-24/dist/codicon.ttf"
+    assert css_url == "https://cdn.jsdelivr.net/npm/@vscode/codicons@0.0.46-24/dist/codicon.css"
+
+
+async def test_codicons_latest_version(monkeypatch: pytest.MonkeyPatch) -> None:
+    from pycons.font_providers import providers as providers_module
+
+    async def fake_fetch(url: str, use_cache: bool = True) -> bytes:
+        assert url == CodiconsProvider.VERSION_URL
+        return b'{"type": "npm", "name": "@vscode/codicons", "version": "0.0.46-24"}'
+
+    monkeypatch.setattr(providers_module, "fetch_url", fake_fetch)
+    assert await CodiconsProvider().get_latest_version() == "0.0.46-24"
 
 
 def test_remix_css_mapping() -> None:
