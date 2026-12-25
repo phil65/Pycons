@@ -203,6 +203,8 @@ EXTENSION_MAP: Final[dict[str, AsciiIcon]] = {
 def get_path_ascii_icon(path: str | os.PathLike[str]) -> str:
     """Get an ASCII icon for a given file path based on its type.
 
+    A path that can't be checked, e.g. as the server is not reachable, counts as a file.
+
     Args:
         path: File path as string or Path object
 
@@ -213,13 +215,18 @@ def get_path_ascii_icon(path: str | os.PathLike[str]) -> str:
 
     path_obj = upath.UPath(path)
 
-    # Handle symbolic links
-    if path_obj.is_symlink():
-        return AsciiIcon.SYMLINK
+    try:
+        # Handle symbolic links
+        if path_obj.is_symlink():
+            return AsciiIcon.SYMLINK
 
-    # Handle folders
-    if path_obj.is_dir():
-        return AsciiIcon.FOLDER
+        # Handle folders
+        if path_obj.is_dir():
+            return AsciiIcon.FOLDER
+    except Exception:  # noqa: BLE001
+        # A remote path whose backend is not installed or whose server answers with an error
+        # (every backend raises its own ones): go by the name, as for a file
+        pass
 
     # Check full filename for special cases (".env", ".gitignore")
     name_lower = path_obj.name.lower()
