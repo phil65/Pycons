@@ -19,7 +19,8 @@ to emoji "ASCII" icons. Python >= 3.14, HTTP via `anyenv`.
   - `providers.py`: concrete providers plus the `PROVIDERS` dict (keyed by `NAME`).
     Font Awesome is pinned to 6.7.2 (7.x ships no TTFs); Codicons tracks `@vscode/codicons`
     via jsDelivr (`dist/codicon.ttf` + `dist/codicon.css`); Material Design Icons downloads
-    from its resolved `v<version>` tag; Phosphor reads `src/regular/selection.json` (IcoMoon
+    from its resolved `v<version>` tag, names and aliases from `meta.json` in the
+    `MaterialDesign-SVG` repo; Phosphor reads `src/regular/selection.json` (IcoMoon
     format, next to the TTF).
   - `registry.py`: `FontRegistry` downloads TTF + mapping files into the user cache dir,
     writes a `name -> hex codepoint` JSON per font (atomically: temp file + rename) and returns

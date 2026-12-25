@@ -38,6 +38,7 @@ async def test_standard_provider_format(icon_id, provider_name):
     ("iconify_id", "provider_name"),
     [
         ("mdi:home", "Community Material Design"),
+        ("mdi:settings", "Community Material Design"),  # another name of "cog"
         ("fa6-regular:heart", "Font Awesome Regular"),
         ("fa6-solid:heart", "Font Awesome Solid"),
         ("fa6-brands:github", "Font Awesome Brands"),

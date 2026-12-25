@@ -84,11 +84,11 @@ class CommunityMaterialDesignProvider(FontProvider):
     PREFIX: ClassVar[str] = "mdi"
     DISPLAY_NAME: ClassVar[str] = "Material Design Icons"
     # 2: download from the resolved v{version} tag instead of moving master
-    CACHE_REVISION: ClassVar[int] = 2
+    # 3: the mapping contains the alternative names
+    CACHE_REVISION: ClassVar[int] = 3
 
     VERSION_URL = "https://api.github.com/repos/Templarian/MaterialDesign-Webfont/tags"
-    BASE_URL = "https://raw.githubusercontent.com/Templarian/MaterialDesign-Webfont"
-    CSS_PATTERN = r'\.mdi-([^:]+):before\s*{\s*content:\s*"(.+)"\s*}'
+    BASE_URL = "https://raw.githubusercontent.com/Templarian"
 
     async def get_latest_version(self) -> str:
         """Get latest version from GitHub tags."""
@@ -100,34 +100,19 @@ class CommunityMaterialDesignProvider(FontProvider):
     def get_download_urls(self, version: str) -> tuple[str, str]:
         ref = version if version.startswith("v") else f"v{version}"
         return (
-            f"{self.BASE_URL}/{ref}/fonts/materialdesignicons-webfont.ttf",
-            f"{self.BASE_URL}/{ref}/css/materialdesignicons.css",
+            f"{self.BASE_URL}/MaterialDesign-Webfont/{ref}/fonts/materialdesignicons-webfont.ttf",
+            f"{self.BASE_URL}/MaterialDesign-SVG/{ref}/meta.json",
         )
 
     def process_mapping(self, mapping_data: bytes) -> dict[str, str]:
-        """Process Material Design Icons CSS with a custom parser."""
-        content = mapping_data.decode("utf-8")
-        icons = {}
-
-        # Parse the CSS using the correct double-colon syntax
-        current_icon = None
-        for line in content.splitlines():
-            if ".mdi-" in line and "::before" in line:
-                # Extract the icon name
-                current_icon = line.split(".mdi-")[1].split("::before")[0]
-            elif current_icon and "content:" in line:
-                # Extract the Unicode value - format is: content: "\F01C9";
-                if "\\F" in line.upper() or "\\f" in line:
-                    unicode_value = (
-                        line
-                        .split("content:")[1]
-                        .split('"\\')[1]  # Get part after the backslash
-                        .split('"')[0]  # Get part before the closing quote
-                    )
-                    icons[current_icon] = f"0x{unicode_value.lower()}"
-                current_icon = None
-
-        return icons
+        """Process `meta.json`: each icon has a name and maybe alternative names."""
+        icons = load_json(mapping_data, return_type=list)
+        mapping: dict[str, str] = {}
+        for icon in icons:
+            for alias in icon["aliases"]:
+                # Some belong to several icons: Iconify, too, takes the first one
+                mapping.setdefault(alias, f"0x{icon['codepoint'].lower()}")
+        return mapping | {icon["name"]: f"0x{icon['codepoint'].lower()}" for icon in icons}
 
 
 class CodiconsProvider(FontProvider):

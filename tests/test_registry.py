@@ -17,6 +17,7 @@ if TYPE_CHECKING:
 
 
 FA_ICONS = {"heart": {"unicode": "f004", "styles": ["regular", "solid"]}}
+MDI_ICONS = [{"name": "home", "codepoint": "F02DC", "aliases": ["house"]}]
 TTF_DATA = b"\x00\x01\x00\x00" + b"glyphs" * 100
 OLD_TTF_DATA = TTF_DATA + b"old"
 
@@ -33,8 +34,8 @@ def downloads(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> list[str]:
             return TTF_DATA
         if url.endswith("icons.json"):  # Font Awesome metadata
             return json.dumps(FA_ICONS).encode()
-        if url.endswith(".css"):  # Material Design Icons
-            return b'.mdi-home::before {\n  content: "\\F02DC";\n}\n'
+        if url.endswith("meta.json"):  # Material Design Icons
+            return json.dumps(MDI_ICONS).encode()
         raise AssertionError(url)
 
     monkeypatch.setattr(registry_module, "fetch_url", fake_fetch)
@@ -121,7 +122,7 @@ async def test_versions_file_of_older_pycons_is_read(downloads: list[str], tmp_p
     (tmp_path / "mappings").mkdir()
     (tmp_path / "fonts" / "material.ttf").write_bytes(OLD_TTF_DATA)
     (tmp_path / "mappings" / "material.json").write_text('{"home": "0xf02dc"}')
-    (tmp_path / "versions.json").write_text('{"material": {"version": "7.4.47", "revision": 2}}')
+    (tmp_path / "versions.json").write_text('{"material": {"version": "7.4.47", "revision": 3}}')
     font = await FontRegistry().get_font("material")
     assert font.current_version == "7.4.47"
     assert downloads == []
@@ -150,7 +151,7 @@ async def test_parallel_downloads_keep_each_others_record(
     assert (await FontRegistry().get_icon("msc.add")).character == "\uea60"
 
 
-@pytest.mark.parametrize("wrong", [".ttf", ".css"])
+@pytest.mark.parametrize("wrong", [".ttf", ".json"])
 async def test_wrong_download_is_not_stored(
     downloads: list[str], monkeypatch: pytest.MonkeyPatch, wrong: str
 ) -> None:
@@ -197,7 +198,7 @@ async def test_broken_cache_is_replaced(
     (tmp_path / "mappings").mkdir()
     (tmp_path / "fonts" / "material.ttf").write_bytes(ttf)
     (tmp_path / "mappings" / "material.json").write_text(mapping)
-    (tmp_path / "versions.json").write_text('{"material": {"version": "7.4.47", "revision": 2}}')
+    (tmp_path / "versions.json").write_text('{"material": {"version": "7.4.47", "revision": 3}}')
     monkeypatch.setattr(PROVIDERS["material"], "get_latest_version", _async_value("7.4.47"))
     assert (await FontRegistry().get_icon("mdi.home")).character == "\U000f02dc"
 
