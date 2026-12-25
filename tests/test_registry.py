@@ -98,8 +98,11 @@ async def test_failed_write_leaves_no_truncated_cache(
     assert not [p for p in icon.ttf_path.parent.iterdir() if p.name.endswith(".tmp")]
 
 
-async def test_legacy_cache_is_kept(downloads: list[str], tmp_path: Path) -> None:
+async def test_legacy_cache_is_kept(
+    downloads: list[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Files cached by pycons <= 1.2 (no versions.json) are used without a download."""
+    monkeypatch.setattr(type(PROVIDERS["fontawesome-regular"]), "CACHE_REVISION", 1)
     (tmp_path / "fonts").mkdir()
     (tmp_path / "mappings").mkdir()
     (tmp_path / "fonts" / "fontawesome-regular.ttf").write_bytes(b"old")
@@ -119,7 +122,7 @@ async def test_cache_revision_change_downloads_again(
     (tmp_path / "mappings").mkdir()
     (tmp_path / "fonts" / "fontawesome-regular.ttf").write_bytes(b"old")
     (tmp_path / "mappings" / "fontawesome-regular.json").write_text('{"heart": "0"}')
-    monkeypatch.setattr(type(PROVIDERS["fontawesome-regular"]), "CACHE_REVISION", 2)
+    monkeypatch.setattr(type(PROVIDERS["fontawesome-regular"]), "CACHE_REVISION", 3)
     icon = await FontRegistry().get_icon("fa.heart")
     assert icon.character == "\uf004"
     assert icon.ttf_path.read_bytes() == TTF_DATA

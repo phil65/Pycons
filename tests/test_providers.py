@@ -13,6 +13,7 @@ from pycons.font_providers.providers import (
     CommunityMaterialDesignProvider,
     ElusiveIconsProvider,
     FontAwesomeBrandsProvider,
+    FontAwesomeSolidProvider,
     GoogleMaterialSymbolsOutlinedProvider,
     PhosphorProvider,
     RemixProvider,
@@ -56,6 +57,21 @@ def test_font_awesome_mapping_filters_by_style() -> None:
     }
     mapping = FontAwesomeBrandsProvider().process_mapping(json.dumps(data).encode())
     assert mapping == {"github": "f09b"}
+
+
+def test_font_awesome_alternative_names() -> None:
+    """Regression: only the main names were found."""
+    data = {
+        "heart": {"unicode": "f004", "styles": ["regular"], "aliases": {"names": ["love"]}},
+        "house": {
+            "unicode": "f015",
+            "styles": ["solid"],
+            "aliases": {"names": ["home", "xmark"], "unicodes": {"secondary": ["10f015"]}},
+        },
+        "xmark": {"unicode": "f00d", "styles": ["solid"], "aliases": {"names": ["times"]}},
+    }
+    mapping = FontAwesomeSolidProvider().process_mapping(json.dumps(data).encode())
+    assert mapping == {"house": "f015", "home": "f015", "xmark": "f00d", "times": "f00d"}
 
 
 def test_material_design_css_mapping() -> None:
@@ -148,6 +164,10 @@ def test_provider_prefixes_are_unique() -> None:
         ("material-symbols:home", "mso.home"),
         ("material-symbols:home-outline-rounded", "msr.home"),
         ("material-symbols:home-outline-sharp", "mss.home"),
+        # Regression: "-rounded" was taken for the family
+        ("material-symbols:error-circle-rounded", "mso.error-circle-rounded"),
+        ("material-symbols:power-rounded", "msr.power-settings-new"),
+        ("material-symbols:power-outline-rounded", "msr.power"),
     ],
 )
 async def test_iconify_id_mapping(

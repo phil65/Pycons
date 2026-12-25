@@ -25,6 +25,12 @@ if TYPE_CHECKING:
         (".env", AsciiIcon.ENV),
         ("data.json", AsciiIcon.JSON),
         ("uv.lock", AsciiIcon.LOCK),
+        # Regression: only ".dockerfile" and "*.dockerfile" were known
+        ("Dockerfile", AsciiIcon.DOCKERFILE),
+        ("Dockerfile.dev", AsciiIcon.DOCKERFILE),
+        ("Containerfile", AsciiIcon.DOCKERFILE),
+        ("dockerfile.py", AsciiIcon.PYTHON),
+        ("dockerfiles", AsciiIcon.FILE),
     ],
 )
 def test_path_ascii_icon(tmp_path: Path, name: str, icon: AsciiIcon) -> None:

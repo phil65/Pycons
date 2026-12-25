@@ -75,7 +75,14 @@ async def get_icon_from_iconify_id(iconify_id: str) -> Icon:
     # "-sharp", none for Outlined) and the unfilled variant by "-outline" in front of it
     # ("home-outline-rounded"). The fonts are separate per family and draw the unfilled
     # glyph by default, so both suffixes get removed.
-    if namespace == "material-symbols":
+    # In two names "-rounded" does not mean the family, but belongs to the name.
+    special_names = {
+        "error-circle-rounded": "mso.error-circle-rounded",
+        "power-rounded": "msr.power-settings-new",
+    }
+    if namespace == "material-symbols" and icon_name in special_names:
+        prefix, name = special_names[icon_name].split(".")
+    elif namespace == "material-symbols":
         name, prefix = icon_name, "mso"
         for suffix, family_prefix in (("-rounded", "msr"), ("-sharp", "mss")):
             if name.endswith(suffix):

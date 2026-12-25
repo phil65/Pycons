@@ -231,4 +231,7 @@ def get_path_ascii_icon(path: str | os.PathLike[str]) -> str:
         return AsciiIcon.HIDDEN
 
     # Get extension and return corresponding icon or default
-    return EXTENSION_MAP.get(path_obj.suffix.lower(), AsciiIcon.FILE)
+    # ("Dockerfile" has none, or an unknown one like "Dockerfile.dev")
+    is_dockerfile = name_lower.split(".")[0] in {"dockerfile", "containerfile"}
+    default = AsciiIcon.DOCKERFILE if is_dockerfile else AsciiIcon.FILE
+    return EXTENSION_MAP.get(path_obj.suffix.lower(), default)

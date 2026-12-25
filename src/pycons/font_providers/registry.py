@@ -169,7 +169,7 @@ class FontRegistry:
         _write_atomic(path, json.dumps(data, indent=2).encode())
 
     async def get_icon(self, icon_spec: str) -> Icon:
-        """Get an icon by its specification (e.g. 'fa.home')."""
+        """Get an icon by its specification (e.g. 'fas.house')."""
         try:
             prefix, name = icon_spec.split(".")
         except ValueError as err:
