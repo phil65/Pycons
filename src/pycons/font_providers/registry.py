@@ -15,10 +15,15 @@ from pycons.utils import _CACHE_DIR, fetch_url
 
 
 if TYPE_CHECKING:
+    from collections.abc import Callable, Coroutine
+
     from pycons.font_providers.base import FontProvider
 
 
 logger = logging.getLogger(__name__)
+
+# Downloads in progress and how many calls wait for them
+_downloads: dict[tuple[asyncio.AbstractEventLoop, Path], tuple[asyncio.Task[str], int]] = {}
 
 # First bytes of a TTF / OTF file
 _FONT_SIGNATURES = {b"\x00\x01\x00\x00", b"OTTO", b"true"}
@@ -74,6 +79,25 @@ def _provider_for_prefix(prefix: str) -> FontProvider:
         msg = f"No provider found for prefix {prefix!r}"
         raise ValueError(msg)
     return provider
+
+
+async def _share_download(path: Path, download: Callable[[], Coroutine[Any, Any, str]]) -> str:
+    """Run `download`, or wait for the one that is already running for `path`.
+
+    It is cancelled when no call waits for it anymore.
+    """
+    key = (asyncio.get_running_loop(), path)
+    task, waiting = _downloads.get(key) or (asyncio.create_task(download()), 0)
+    _downloads[key] = (task, waiting + 1)
+    try:
+        return await asyncio.shield(task)
+    finally:
+        _, waiting = _downloads[key]
+        if waiting > 1:
+            _downloads[key] = (task, waiting - 1)
+        else:
+            del _downloads[key]
+            task.cancel()
 
 
 def _is_cached(ttf_path: Path, mapping_path: Path) -> bool:
@@ -150,12 +174,9 @@ class FontRegistry:
         ):
             version = record["version"]
         else:
-            version = await provider.get_latest_version()
             # pycons <= 1.2 kept no record: keep its files unless the provider changed since
             legacy = cached and record is None and provider.CACHE_REVISION == 1
-            if not legacy:
-                await self._download_font(name, version)
-            self._record_version(name, version, provider.CACHE_REVISION)
+            version = await _share_download(ttf_path, lambda: self._update_font(name, legacy))
         return FontInfo(
             name=name,
             prefix=provider.PREFIX,
@@ -164,6 +185,15 @@ class FontRegistry:
             ttf_path=ttf_path,
             mapping_path=mapping_path,
         )
+
+    async def _update_font(self, name: str, keep_files: bool) -> str:
+        """Download the latest version of a font and record it, return the version."""
+        provider = PROVIDERS[name]
+        version = await provider.get_latest_version()
+        if not keep_files:
+            await self._download_font(name, version)
+        self._record_version(name, version, provider.CACHE_REVISION)
+        return version
 
     async def _download_font(self, name: str, version: str) -> None:
         """Download and save font files, after checking that they are what we expect."""

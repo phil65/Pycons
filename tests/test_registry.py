@@ -1,5 +1,6 @@
 """Offline tests of the font cache (downloads are faked)."""
 
+import asyncio
 import json
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -8,8 +9,10 @@ import anyenv
 import pytest
 
 from pycons.font_providers import registry as registry_module
+from pycons.font_providers.models import Icon
 from pycons.font_providers.providers import PROVIDERS
 from pycons.font_providers.registry import FontRegistry
+from pycons.functional import get_icon
 
 
 if TYPE_CHECKING:
@@ -72,6 +75,79 @@ async def test_get_icon_downloads_once(downloads: list[str]) -> None:
     assert len(downloads) == 2  # noqa: PLR2004
     await FontRegistry().get_icon("fa.heart")
     assert len(downloads) == 2  # noqa: PLR2004
+
+
+@pytest.fixture
+def slow_downloads(downloads: list[str], monkeypatch: pytest.MonkeyPatch) -> asyncio.Event:
+    """Let the fake downloads wait until the returned event is set."""
+    fetch = registry_module.fetch_url
+    release = asyncio.Event()
+
+    async def slow_fetch(url: str, use_cache: bool = True) -> bytes:
+        data = await fetch(url, use_cache)
+        await release.wait()
+        return data
+
+    monkeypatch.setattr(registry_module, "fetch_url", slow_fetch)
+    return release
+
+
+async def _start(*icon_names: str) -> list[asyncio.Task[Icon]]:
+    """Request icons in parallel and wait until all of them wait for the download."""
+    tasks = [asyncio.create_task(get_icon(name)) for name in icon_names]
+    for _ in range(10):
+        await asyncio.sleep(0)
+    return tasks
+
+
+async def test_parallel_icons_share_the_download(
+    downloads: list[str], slow_downloads: asyncio.Event
+) -> None:
+    """Regression: every icon requested before the font was there downloaded it again."""
+    tasks = await _start("fa.heart", "fa.heart", "fa.unknown", "fas.heart")
+    slow_downloads.set()
+    results = await asyncio.gather(*tasks, return_exceptions=True)
+    assert [type(result) for result in results] == [Icon, Icon, ValueError, Icon]
+    assert len(downloads) == 4  # two fonts, two files each  # noqa: PLR2004
+    assert not registry_module._downloads
+
+
+async def test_cancelled_icon_does_not_stop_the_others(
+    downloads: list[str], slow_downloads: asyncio.Event
+) -> None:
+    first, second = await _start("fa.heart", "fa.heart")
+    first.cancel()
+    await asyncio.wait([first])
+    slow_downloads.set()
+    assert first.cancelled()
+    assert (await second).character == "\uf004"
+    assert len(downloads) == 2  # noqa: PLR2004
+
+
+async def test_download_is_cancelled_with_its_last_icon(
+    downloads: list[str], slow_downloads: asyncio.Event
+) -> None:
+    tasks = await _start("fa.heart", "fa.heart")
+    ((download, _),) = registry_module._downloads.values()
+    for task in tasks:
+        task.cancel()
+    await asyncio.wait([*tasks, download])
+    assert download.cancelled()
+    slow_downloads.set()
+    assert (await get_icon("fa.heart")).character == "\uf004"
+
+
+async def test_failed_download_is_tried_again(
+    downloads: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(PROVIDERS["material"], "get_latest_version", _async_value("7.4.47"))
+    with monkeypatch.context() as m:
+        _offline(m, "material")
+        results = await asyncio.gather(
+            *(get_icon("mdi.home") for _ in "ab"), return_exceptions=True
+        )
+        assert [type(result) for result in results] == [anyenv.RequestError] * 2
+    assert (await get_icon("mdi.home")).character == "\U000f02dc"
 
 
 async def test_cached_font_needs_no_network(

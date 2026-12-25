@@ -28,6 +28,7 @@ to emoji "ASCII" icons. Python >= 3.14, HTTP via `anyenv`.
     so cached fonts need no network (`versions.json` is the shared file of pycons <= 1.4, still
     read); a record with an older `CACHE_REVISION` (or a pycons
     <= 1.2 cache without a record, for providers with a revision > 1) is downloaded again.
+    Parallel calls in one event loop share the download of a font.
   - `models.py`: `FontInfo` and `Icon` dataclasses.
 - `src/pycons/utils.py`: `fetch_url` (anyenv, adds `GITHUB_TOKEN`/`GH_TOKEN` for GitHub URLs
   and retries without it if GitHub refuses the request), `_CACHE_DIR` (platformdirs `user_cache_dir("Pycons", False)`), CSS codepoint parser.
