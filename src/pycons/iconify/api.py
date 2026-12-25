@@ -60,7 +60,7 @@ DATA_TTL = "7d"
 
 def api_root() -> str:
     """Return the Iconify API root URL."""
-    return os.environ.get(API_ROOT_ENV, DEFAULT_API_ROOT).rstrip("/")
+    return (os.environ.get(API_ROOT_ENV) or DEFAULT_API_ROOT).rstrip("/")
 
 
 def cdn_roots() -> list[str]:

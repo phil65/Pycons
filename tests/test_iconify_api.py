@@ -63,6 +63,11 @@ def test_roots_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
     assert api.cdn_roots() == ["https://a.example.com", "https://b.example.com"]
     monkeypatch.delenv(api.CDN_ROOT_ENV)
     assert api.cdn_roots() == list(api.DEFAULT_CDN_ROOTS)
+    # Regression: an empty variable gave an empty API root
+    monkeypatch.setenv(api.API_ROOT_ENV, "")
+    monkeypatch.setenv(api.CDN_ROOT_ENV, "")
+    assert api.api_root() == api.DEFAULT_API_ROOT
+    assert api.cdn_roots() == list(api.DEFAULT_CDN_ROOTS)
 
 
 @pytest.mark.network
