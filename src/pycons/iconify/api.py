@@ -197,7 +197,11 @@ def icon_set(prefix: str) -> IconifyJSON:
 
     Args:
         prefix: Icon set prefix.
+
+    Raises:
+        ValueError: The prefix contains other characters than letters, digits, "-" and "_".
     """
+    _check_names(prefix)
     return _package_json(f"@iconify-json/{prefix}", "icons.json", IconifyJSON)
 
 
@@ -624,7 +628,9 @@ def _split_prefix_name(
             msg = f"Single-argument icon names must be in the format 'prefix:name'. Got {key[0]!r}"
             raise ValueError(msg)
         prefix, name = key[0].split(":", maxsplit=1)
+        _check_names(prefix, name)
         return (prefix, (name,)) if allow_many else (prefix, name)
+    _check_names(*key)
     prefix, *rest = key
     if not allow_many:
         if len(rest) > 1:
@@ -632,6 +638,17 @@ def _split_prefix_name(
             raise ValueError(msg)
         return prefix, rest[0]
     return prefix, tuple(rest)
+
+
+def _check_names(*names: str) -> None:
+    """Raise a ValueError for anything that can't be an icon set or icon name."""
+    for name in names:
+        if not re.fullmatch(r"[A-Za-z0-9_-]+", name):
+            msg = (
+                f"Invalid icon set or icon name: {name!r}. "
+                "Only letters, digits, '-' and '_' are allowed."
+            )
+            raise ValueError(msg)
 
 
 if __name__ == "__main__":

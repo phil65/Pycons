@@ -185,6 +185,30 @@ def test_split_prefix_name_errors(key: tuple[str, ...], match: str) -> None:
         api._split_prefix_name(key)
 
 
+@pytest.mark.parametrize(
+    "name", ["../version", "a/b", "a?b", "a#b", "a&b", "a%2fb", "a,b", "a b", "a\n", "a.b", ""]
+)
+def test_invalid_names_are_rejected(name: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    fake = Recorder({})
+    for helper in ("get_json_sync", "get_text_sync", "get_bytes_sync", "request_sync"):
+        monkeypatch.setattr(anyenv, helper, fake)
+    calls: list[Callable[[], Any]] = [
+        lambda: api.icon_set(name),
+        lambda: api.collection(name),
+        lambda: api.svg("mdi", name),
+        lambda: api.svg(f"mdi:{name}"),
+        lambda: api.svg(name, "home"),
+        lambda: api.css("mdi", "home", name),
+        lambda: api.css(name, "home"),
+        lambda: api.icon_data("mdi", "home", name),
+        lambda: api.icon_data(name, "home"),
+    ]
+    for call in calls:
+        with pytest.raises(ValueError, match="Invalid icon set or icon name"):
+            call()
+    assert fake.calls == []
+
+
 def test_split_prefix_name() -> None:
     assert api._split_prefix_name(("mdi:account",)) == ("mdi", "account")
     assert api._split_prefix_name(("mdi:a",), allow_many=True) == ("mdi", ("a",))
