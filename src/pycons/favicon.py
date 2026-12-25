@@ -1,3 +1,4 @@
+import re
 from typing import Literal
 import warnings
 
@@ -25,11 +26,19 @@ def get_favicon(
             are deprecated (both services stopped serving favicons) and will be removed
             in pycons 2.0.
         size: Size of the favicon in pixels (not supported by all providers)
+
+    Raises:
+        ValueError: If the URL contains no host name or the provider is unknown
     """
     from urllib.parse import urlsplit
 
     # Only the host name goes to the provider: no path, port or credentials
-    domain = urlsplit(url if "//" in url else f"//{url}").hostname or url
+    url = url.strip()
+    has_authority = re.match(r"([a-z][a-z0-9+.-]*:)?//", url, re.IGNORECASE)
+    domain = urlsplit(url if has_authority else f"//{url}").hostname
+    if not domain:
+        msg = f"No host name in URL: {url!r}"
+        raise ValueError(msg)
 
     match provider:
         case "google":

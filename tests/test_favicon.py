@@ -17,10 +17,26 @@ from pycons.favicon import get_favicon
             "https://user:secret@example.com:8080/x",
             "https://icons.duckduckgo.com/ip3/example.com.ico",
         ),
+        # Regression: everything went to the provider if a "//" followed later
+        (
+            "github.com/login?next=https://intern.example/x&token=abc",
+            "https://icons.duckduckgo.com/ip3/github.com.ico",
+        ),
+        ("github.com//foo", "https://icons.duckduckgo.com/ip3/github.com.ico"),
+        ("user:secret@github.com//x", "https://icons.duckduckgo.com/ip3/github.com.ico"),
+        ("//github.com/x", "https://icons.duckduckgo.com/ip3/github.com.ico"),
+        (" HTTPS://github.com/x", "https://icons.duckduckgo.com/ip3/github.com.ico"),
     ],
 )
 def test_favicon_domain(url: str, expected: str) -> None:
     assert get_favicon(url) == expected
+
+
+@pytest.mark.parametrize("url", ["", "https:///x?token=abc", "/path?token=abc"])
+def test_favicon_without_host(url: str) -> None:
+    """Regression: the whole input went to the provider."""
+    with pytest.raises(ValueError, match="No host name"):
+        get_favicon(url)
 
 
 def test_favicon_providers() -> None:
