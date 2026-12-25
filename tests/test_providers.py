@@ -75,21 +75,33 @@ def test_font_awesome_alternative_names() -> None:
     assert mapping == {"house": "f015", "home": "f015", "xmark": "f00d", "times": "f00d"}
 
 
-def test_material_design_css_mapping() -> None:
-    css = (
-        b'.mdi-ab-testing::before {\n  content: "\\F01C9";\n}\n'
-        b'.mdi-home::before {\n  content: "\\F02DC";\n}\n'
-    )
-    mapping = CommunityMaterialDesignProvider().process_mapping(css)
-    assert mapping == {"ab-testing": "0xf01c9", "home": "0xf02dc"}
+def test_material_design_mapping() -> None:
+    """Regression: alternative names like "settings" were not found."""
+    icons = [
+        {"name": "alert", "codepoint": "F0026", "aliases": ["warning", "report"]},
+        {"name": "cog", "codepoint": "F0493", "aliases": ["settings", "gear", "home"]},
+        {"name": "home", "codepoint": "F02DC", "aliases": []},
+        {"name": "poll", "codepoint": "F021F", "aliases": ["report"]},
+    ]
+    mapping = CommunityMaterialDesignProvider().process_mapping(json.dumps(icons).encode())
+    assert mapping == {
+        "alert": "0xf0026",
+        "warning": "0xf0026",
+        "report": "0xf0026",
+        "cog": "0xf0493",
+        "settings": "0xf0493",
+        "gear": "0xf0493",
+        "home": "0xf02dc",
+        "poll": "0xf021f",
+    }
 
 
 def test_material_design_urls_use_version_tag() -> None:
     provider = CommunityMaterialDesignProvider()
-    ttf_url, css_url = provider.get_download_urls("7.4.47")
+    ttf_url, mapping_url = provider.get_download_urls("7.4.47")
     assert "/v7.4.47/fonts/materialdesignicons-webfont.ttf" in ttf_url
-    assert "/v7.4.47/css/materialdesignicons.css" in css_url
-    assert provider.get_download_urls("v7.4.47") == (ttf_url, css_url)
+    assert "/MaterialDesign-SVG/v7.4.47/meta.json" in mapping_url
+    assert provider.get_download_urls("v7.4.47") == (ttf_url, mapping_url)
 
 
 def test_material_symbols_codepoints_mapping() -> None:

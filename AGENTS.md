@@ -19,7 +19,8 @@ to emoji "ASCII" icons. Python >= 3.14, HTTP via `anyenv`.
   - `providers.py`: concrete providers plus the `PROVIDERS` dict (keyed by `NAME`).
     Font Awesome is pinned to 6.7.2 (7.x ships no TTFs); Codicons tracks `@vscode/codicons`
     via jsDelivr (`dist/codicon.ttf` + `dist/codicon.css`); Material Design Icons downloads
-    from its resolved `v<version>` tag; Phosphor reads `src/regular/selection.json` (IcoMoon
+    from its resolved `v<version>` tag, names and aliases from `meta.json` in the
+    `MaterialDesign-SVG` repo; Phosphor reads `src/regular/selection.json` (IcoMoon
     format, next to the TTF).
   - `registry.py`: `FontRegistry` downloads TTF + mapping files into the user cache dir,
     writes a `name -> hex codepoint` JSON per font (atomically: temp file + rename) and returns
@@ -27,6 +28,7 @@ to emoji "ASCII" icons. Python >= 3.14, HTTP via `anyenv`.
     so cached fonts need no network (`versions.json` is the shared file of pycons <= 1.4, still
     read); a record with an older `CACHE_REVISION` (or a pycons
     <= 1.2 cache without a record, for providers with a revision > 1) is downloaded again.
+    Parallel calls in one event loop share the download of a font.
   - `models.py`: `FontInfo` and `Icon` dataclasses.
 - `src/pycons/utils.py`: `fetch_url` (anyenv, adds `GITHUB_TOKEN`/`GH_TOKEN` for GitHub URLs
   and retries without it if GitHub refuses the request), `_CACHE_DIR` (platformdirs `user_cache_dir("Pycons", False)`), CSS codepoint parser.

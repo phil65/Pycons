@@ -60,7 +60,7 @@ DATA_TTL = "7d"
 
 def api_root() -> str:
     """Return the Iconify API root URL."""
-    return os.environ.get(API_ROOT_ENV, DEFAULT_API_ROOT).rstrip("/")
+    return (os.environ.get(API_ROOT_ENV) or DEFAULT_API_ROOT).rstrip("/")
 
 
 def cdn_roots() -> list[str]:
@@ -243,9 +243,19 @@ def collection(
         if not alias.get("hidden") and not alias.keys() <= plain_keys
     ]
     visible_set = set(visible)
+    members = {title: [*names] for title, names in metadata.get("categories", {}).items()}
+    listed = {name for names in members.values() for name in names}
+    for name in visible:
+        # As in the API: an alias without its own categories is in those of its parent
+        parent = name
+        while parent not in listed and parent in aliases:
+            parent = aliases[parent]["parent"]
+        if name != parent and parent in listed:
+            for names in members.values():
+                if parent in names:
+                    names.append(name)
     categories = {
-        title: [name for name in names if name in visible_set]
-        for title, names in metadata.get("categories", {}).items()
+        title: [name for name in names if name in visible_set] for title, names in members.items()
     }
     categorized = {name for names in categories.values() for name in names}
     hidden = [name for name, icon in icons.items() if icon.get("hidden")]

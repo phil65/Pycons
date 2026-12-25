@@ -63,6 +63,11 @@ def test_roots_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
     assert api.cdn_roots() == ["https://a.example.com", "https://b.example.com"]
     monkeypatch.delenv(api.CDN_ROOT_ENV)
     assert api.cdn_roots() == list(api.DEFAULT_CDN_ROOTS)
+    # Regression: an empty variable gave an empty API root
+    monkeypatch.setenv(api.API_ROOT_ENV, "")
+    monkeypatch.setenv(api.CDN_ROOT_ENV, "")
+    assert api.api_root() == api.DEFAULT_API_ROOT
+    assert api.cdn_roots() == list(api.DEFAULT_CDN_ROOTS)
 
 
 @pytest.mark.network
@@ -330,18 +335,23 @@ def test_collection_lists_transformed_aliases_as_icons(monkeypatch: pytest.Monke
                 "right": {"parent": "up", "rotate": 1},
                 "bottom": {"parent": "down"},
                 "old": {"parent": "up", "hFlip": True, "hidden": True},
+                "left": {"parent": "bottom", "rotate": 1},
             },
         },
         "info.json": {"name": "X Icons"},
-        "metadata.json": {"categories": {"Cat": ["up", "down"]}},
+        "metadata.json": {"categories": {"Cat": ["up"], "Other": ["down"], "Both": ["up", "down"]}},
     }
     monkeypatch.setattr(api, "_package_json", lambda package, file, return_type: files[file])
     assert api.collection("x") == {
         "prefix": "x",
-        "total": 3,
+        "total": 4,
         "title": "X Icons",
-        "uncategorized": ["right"],
-        "categories": {"Cat": ["up", "down"]},
+        # Regression: icons without own categories were not in those of their parent
+        "categories": {
+            "Cat": ["up", "right"],
+            "Other": ["down", "left"],
+            "Both": ["up", "down", "right", "left"],
+        },
         "hidden": ["old"],
         "aliases": {"arrow": "up", "bottom": "down"},
     }
