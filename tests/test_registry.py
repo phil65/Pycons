@@ -18,6 +18,7 @@ if TYPE_CHECKING:
 
 FA_ICONS = {"heart": {"unicode": "f004", "styles": ["regular", "solid"]}}
 TTF_DATA = b"\x00\x01\x00\x00" + b"glyphs" * 100
+OLD_TTF_DATA = TTF_DATA + b"old"
 
 
 @pytest.fixture
@@ -105,13 +106,100 @@ async def test_legacy_cache_is_kept(
     monkeypatch.setattr(type(PROVIDERS["fontawesome-regular"]), "CACHE_REVISION", 1)
     (tmp_path / "fonts").mkdir()
     (tmp_path / "mappings").mkdir()
-    (tmp_path / "fonts" / "fontawesome-regular.ttf").write_bytes(b"old")
+    (tmp_path / "fonts" / "fontawesome-regular.ttf").write_bytes(OLD_TTF_DATA)
     (tmp_path / "mappings" / "fontawesome-regular.json").write_text('{"heart": "f004"}')
     icon = await FontRegistry().get_icon("fa.heart")
-    assert icon.ttf_path.read_bytes() == b"old"
+    assert icon.ttf_path.read_bytes() == OLD_TTF_DATA
     assert downloads == []
-    versions = json.loads((tmp_path / "versions.json").read_text())
-    assert versions["fontawesome-regular"] == {"version": "6.7.2", "revision": 1}
+    record = json.loads((tmp_path / "versions" / "fontawesome-regular.json").read_text())
+    assert record == {"version": "6.7.2", "revision": 1}
+
+
+async def test_versions_file_of_older_pycons_is_read(downloads: list[str], tmp_path: Path) -> None:
+    """Fonts recorded in the shared versions.json (pycons <= 1.4) stay cached."""
+    (tmp_path / "fonts").mkdir()
+    (tmp_path / "mappings").mkdir()
+    (tmp_path / "fonts" / "material.ttf").write_bytes(OLD_TTF_DATA)
+    (tmp_path / "mappings" / "material.json").write_text('{"home": "0xf02dc"}')
+    (tmp_path / "versions.json").write_text('{"material": {"version": "7.4.47", "revision": 2}}')
+    font = await FontRegistry().get_font("material")
+    assert font.current_version == "7.4.47"
+    assert downloads == []
+
+
+async def test_parallel_downloads_keep_each_others_record(
+    downloads: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Regression: the later write of versions.json dropped the other process' entry."""
+    monkeypatch.setattr(PROVIDERS["material"], "get_latest_version", _async_value("7.4.47"))
+    original = registry_module._write_atomic
+    recorded: list[Path] = []
+
+    def write(path: Path, data: bytes) -> None:
+        if "versions" in str(path.relative_to(registry_module._CACHE_DIR)) and not recorded:
+            # Another process finishes between our read and our write
+            recorded.append(path)
+            FontRegistry()._record_version("codicons", "1.0", 2)
+        original(path, data)
+
+    monkeypatch.setattr(registry_module, "_write_atomic", write)
+    await FontRegistry().get_font("material")
+    (registry_module._CACHE_DIR / "fonts" / "codicons.ttf").write_bytes(TTF_DATA)
+    (registry_module._CACHE_DIR / "mappings" / "codicons.json").write_text('{"add": "0xea60"}')
+    _offline(monkeypatch, "codicons")
+    assert (await FontRegistry().get_icon("msc.add")).character == "\uea60"
+
+
+@pytest.mark.parametrize("wrong", [".ttf", ".css"])
+async def test_wrong_download_is_not_stored(
+    downloads: list[str], monkeypatch: pytest.MonkeyPatch, wrong: str
+) -> None:
+    """Regression: an HTML page sent with status 200 was stored as the font for good."""
+    monkeypatch.setattr(PROVIDERS["material"], "get_latest_version", _async_value("7.4.47"))
+    fetch = registry_module.fetch_url
+
+    async def fetch_html(url: str, use_cache: bool = True) -> bytes:
+        assert not use_cache  # or the wrong answer would be used again
+        return b"<html>log in</html>" if url.endswith(wrong) else await fetch(url, use_cache)
+
+    with monkeypatch.context() as m:
+        m.setattr(registry_module, "fetch_url", fetch_html)
+        with pytest.raises(RuntimeError, match=rf"https://.*\{wrong}"):
+            await FontRegistry().get_icon("mdi.home")
+    assert (await FontRegistry().get_icon("mdi.home")).character == "\U000f02dc"
+
+
+@pytest.mark.parametrize("prefix", ["fa", "msc", "ph", "ri", "el", "mso"])
+async def test_wrong_mapping_is_an_error_for_every_provider(
+    downloads: list[str], monkeypatch: pytest.MonkeyPatch, prefix: str
+) -> None:
+    async def fetch_html(url: str, use_cache: bool = True) -> bytes:
+        return TTF_DATA if url.endswith(".ttf") else b"<html>\n<p>Please log in</p>\n</html>"
+
+    monkeypatch.setattr(PROVIDERS["codicons"], "get_latest_version", _async_value("1.0"))
+    monkeypatch.setattr(registry_module, "fetch_url", fetch_html)
+    with pytest.raises(RuntimeError, match="https://"):
+        await FontRegistry().get_mapping(prefix)
+
+
+@pytest.mark.parametrize(
+    ("ttf", "mapping"), [(TTF_DATA, "{}"), (b"<html></html>", '{"<html>": "0xlog in"}')]
+)
+async def test_broken_cache_is_replaced(
+    downloads: list[str],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    ttf: bytes,
+    mapping: str,
+) -> None:
+    """Wrong downloads stored by pycons <= 1.4 are downloaded again."""
+    (tmp_path / "fonts").mkdir()
+    (tmp_path / "mappings").mkdir()
+    (tmp_path / "fonts" / "material.ttf").write_bytes(ttf)
+    (tmp_path / "mappings" / "material.json").write_text(mapping)
+    (tmp_path / "versions.json").write_text('{"material": {"version": "7.4.47", "revision": 2}}')
+    monkeypatch.setattr(PROVIDERS["material"], "get_latest_version", _async_value("7.4.47"))
+    assert (await FontRegistry().get_icon("mdi.home")).character == "\U000f02dc"
 
 
 async def test_cache_revision_change_downloads_again(
@@ -185,7 +273,7 @@ def _refuse_renames(monkeypatch: pytest.MonkeyPatch, times: int) -> list[Path]:
 async def test_rename_is_retried_while_windows_refuses_it(
     downloads: list[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Regression: a parallel reader of versions.json made the rename fail on Windows."""
+    """Regression: a parallel reader made the rename fail on Windows."""
     refused = _refuse_renames(monkeypatch, times=3)
     icon = await FontRegistry().get_icon("fa.heart")
     assert icon.character == "\uf004"
@@ -200,7 +288,7 @@ async def test_unrecordable_version_does_not_fail_the_lookup(
     original = registry_module._write_atomic
 
     def write(path: Path, data: bytes) -> None:
-        if path.name == "versions.json":
+        if path.parent.name == "versions":
             msg = "Access is denied"
             raise PermissionError(13, msg)
         original(path, data)
@@ -208,4 +296,4 @@ async def test_unrecordable_version_does_not_fail_the_lookup(
     monkeypatch.setattr(registry_module, "_write_atomic", write)
     icon = await FontRegistry().get_icon("fa.heart")
     assert icon.character == "\uf004"
-    assert not (tmp_path / "versions.json").exists()
+    assert not list((tmp_path / "versions").iterdir())

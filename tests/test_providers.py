@@ -1,7 +1,8 @@
 """Offline tests of the mapping parsers, Iconify id mapping and the small helpers."""
 
 import json
-from typing import TYPE_CHECKING
+from types import SimpleNamespace
+from typing import TYPE_CHECKING, Any
 
 import pytest
 
@@ -142,6 +143,12 @@ def test_elusive_css_mapping() -> None:
     assert mapping == {"address-book": "0xf102", "home": "0xf189"}
 
 
+def test_elusive_files_come_from_the_raw_host() -> None:
+    """There a refused token can be left out (anyenv adds it itself for github.com)."""
+    urls = ElusiveIconsProvider().get_download_urls("master")
+    assert all(url.startswith("https://raw.githubusercontent.com/") for url in urls)
+
+
 async def test_elusive_version_needs_no_network() -> None:
     assert await ElusiveIconsProvider().get_latest_version() == "master"
 
@@ -223,6 +230,29 @@ async def test_fetch_url_token(url: str, authorized: bool, monkeypatch: pytest.M
     headers = calls[0]["headers"]
     assert isinstance(headers, dict)
     assert ("Authorization" in headers) is authorized
+
+
+@pytest.mark.parametrize("status", [401, 403, 404, 500])
+async def test_fetch_url_retries_without_refused_token(
+    status: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Regression: GitHub answers 404 for public files if the token is expired or foreign."""
+
+    async def fake_get_bytes(url: str, *, headers: dict[str, str], **kwargs: object) -> bytes:
+        if "Authorization" in headers:
+            response: Any = SimpleNamespace(status_code=status)
+            msg = f"HTTP Error {status}"
+            raise utils.anyenv.ResponseError(msg, response)
+        return b"data"
+
+    monkeypatch.setattr(utils, "TOKEN", "expired")
+    monkeypatch.setattr(utils.anyenv, "get_bytes", fake_get_bytes)
+    url = "https://raw.githubusercontent.com/a/b/c.ttf"
+    if status == 500:  # noqa: PLR2004
+        with pytest.raises(utils.anyenv.ResponseError, match="500"):
+            await utils.fetch_url(url)
+    else:
+        assert await utils.fetch_url(url) == b"data"
 
 
 def test_get_logger() -> None:

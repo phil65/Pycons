@@ -240,7 +240,7 @@ class ElusiveIconsProvider(FontProvider):
     def get_download_urls(self, version: str) -> tuple[str, str]:
         """Get URLs for font file and CSS."""
         return (
-            "https://github.com/dovy/elusive-icons/raw/master/fonts/elusiveicons-webfont.ttf",
+            f"{self.BASE_URL}/fonts/elusiveicons-webfont.ttf",
             f"{self.BASE_URL}/css/elusive-icons.css",
         )
 

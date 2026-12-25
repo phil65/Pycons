@@ -19,6 +19,7 @@ async def get_icon(icon_name: str) -> Icon:
 
     Raises:
         ValueError: If the prefix is unknown or the icon does not exist
+        RuntimeError: If the server sent something else than the font
     """
     from pycons.font_providers.registry import FontRegistry
 
