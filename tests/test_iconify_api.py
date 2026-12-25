@@ -294,6 +294,35 @@ def test_icon_set_needs_one_request(monkeypatch: pytest.MonkeyPatch) -> None:
     assert len(fake.calls) == 1
 
 
+def test_collection_lists_transformed_aliases_as_icons(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Regression: a mirrored icon was listed as another name of its parent."""
+    files = {
+        "icons.json": {
+            "prefix": "x",
+            "icons": {"up": {"body": ""}},
+            "aliases": {
+                "arrow": {"parent": "up"},
+                "down": {"parent": "up", "vFlip": True},
+                "right": {"parent": "up", "rotate": 1},
+                "bottom": {"parent": "down"},
+                "old": {"parent": "up", "hFlip": True, "hidden": True},
+            },
+        },
+        "info.json": {"name": "X Icons"},
+        "metadata.json": {"categories": {"Cat": ["up", "down"]}},
+    }
+    monkeypatch.setattr(api, "_package_json", lambda package, file, return_type: files[file])
+    assert api.collection("x") == {
+        "prefix": "x",
+        "total": 3,
+        "title": "X Icons",
+        "uncategorized": ["right"],
+        "categories": {"Cat": ["up", "down"]},
+        "hidden": ["old"],
+        "aliases": {"arrow": "up", "bottom": "down"},
+    }
+
+
 def test_collection_shape(monkeypatch: pytest.MonkeyPatch) -> None:
     files = {
         "icons.json": {
