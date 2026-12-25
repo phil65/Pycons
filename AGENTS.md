@@ -23,12 +23,13 @@ to emoji "ASCII" icons. Python >= 3.14, HTTP via `anyenv`.
     format, next to the TTF).
   - `registry.py`: `FontRegistry` downloads TTF + mapping files into the user cache dir,
     writes a `name -> hex codepoint` JSON per font (atomically: temp file + rename) and returns
-    `Icon` objects. `versions.json` records `{name: {version, revision}}` per downloaded font,
-    so cached fonts need no network; a record with an older `CACHE_REVISION` (or a pycons
+    `Icon` objects. `versions/<name>.json` records `{version, revision}` per downloaded font,
+    so cached fonts need no network (`versions.json` is the shared file of pycons <= 1.4, still
+    read); a record with an older `CACHE_REVISION` (or a pycons
     <= 1.2 cache without a record, for providers with a revision > 1) is downloaded again.
   - `models.py`: `FontInfo` and `Icon` dataclasses.
-- `src/pycons/utils.py`: `fetch_url` (anyenv, cached 1 week, adds `GITHUB_TOKEN`/`GH_TOKEN`
-  for GitHub URLs), `_CACHE_DIR` (platformdirs `user_cache_dir("Pycons", False)`), CSS codepoint parser.
+- `src/pycons/utils.py`: `fetch_url` (anyenv, adds `GITHUB_TOKEN`/`GH_TOKEN` for GitHub URLs
+  and retries without it if GitHub refuses the request), `_CACHE_DIR` (platformdirs `user_cache_dir("Pycons", False)`), CSS codepoint parser.
 - `src/pycons/iconify/`: synchronous Iconify wrapper.
   - `api.py`: per-icon calls (`svg`, `css`, `icon_data`, `search`, `keywords`,
     `last_modified`, `iconify_version`) hit the Iconify API; collection-level calls

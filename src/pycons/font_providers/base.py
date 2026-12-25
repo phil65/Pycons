@@ -15,7 +15,9 @@ class FontProvider(ABC):
     # (changed source or mapping format).
     CACHE_REVISION: ClassVar[int] = 1
 
-    def __init__(self, use_cache: bool = True) -> None:
+    # The version is only looked up before a download, which has a cache of its own: a wrong
+    # answer in the HTTP cache would just keep a new attempt from working.
+    def __init__(self, use_cache: bool = False) -> None:
         super().__init__()
         self.use_cache = use_cache
 
