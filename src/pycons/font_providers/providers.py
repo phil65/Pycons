@@ -12,6 +12,10 @@ from pycons.utils import extract_unicode_from_css, fetch_url
 class FontAwesomeBase(FontProvider):
     """Base class for all FontAwesome providers."""
 
+    STYLE: ClassVar[str]  # as in the "styles" of icons.json
+    # 2: the mapping contains the alternative names
+    CACHE_REVISION: ClassVar[int] = 2
+
     GITHUB_API = "https://api.github.com/repos/FortAwesome/Font-Awesome/releases/latest"
     BASE_URL = "https://raw.githubusercontent.com/FortAwesome/Font-Awesome"
 
@@ -22,11 +26,23 @@ class FontAwesomeBase(FontProvider):
         # Pinned to 6.7.2 - FA 7.x changed repo structure (no TTF files)
         return "6.7.2"
 
+    def process_mapping(self, mapping_data: bytes) -> dict[str, str]:
+        """Process `icons.json`: each icon has a main name and maybe alternative names."""
+        data = load_json(mapping_data, return_type=dict)
+        icons = {name: info for name, info in data.items() if self.STYLE in info["styles"]}
+        mapping = {
+            alias: info["unicode"]
+            for info in icons.values()
+            for alias in info.get("aliases", {}).get("names", [])
+        }
+        return mapping | {name: info["unicode"] for name, info in icons.items()}
+
 
 class FontAwesomeRegularProvider(FontAwesomeBase):
     NAME: ClassVar[str] = "fontawesome-regular"
     PREFIX: ClassVar[str] = "fa"
     DISPLAY_NAME: ClassVar[str] = "Font Awesome 6 Free Regular"
+    STYLE: ClassVar[str] = "regular"
 
     def get_download_urls(self, version: str) -> tuple[str, str]:
         return (
@@ -34,15 +50,12 @@ class FontAwesomeRegularProvider(FontAwesomeBase):
             f"{self.BASE_URL}/{version}/metadata/icons.json",
         )
 
-    def process_mapping(self, mapping_data: bytes) -> dict[str, str]:
-        data = load_json(mapping_data, return_type=dict)
-        return {name: info["unicode"] for name, info in data.items() if "regular" in info["styles"]}
-
 
 class FontAwesomeSolidProvider(FontAwesomeBase):
     NAME: ClassVar[str] = "fontawesome-solid"
     PREFIX: ClassVar[str] = "fas"
     DISPLAY_NAME: ClassVar[str] = "Font Awesome 6 Free Solid"
+    STYLE: ClassVar[str] = "solid"
 
     def get_download_urls(self, version: str) -> tuple[str, str]:
         return (
@@ -50,25 +63,18 @@ class FontAwesomeSolidProvider(FontAwesomeBase):
             f"{self.BASE_URL}/{version}/metadata/icons.json",
         )
 
-    def process_mapping(self, mapping_data: bytes) -> dict[str, str]:
-        data = load_json(mapping_data, return_type=dict)
-        return {name: info["unicode"] for name, info in data.items() if "solid" in info["styles"]}
-
 
 class FontAwesomeBrandsProvider(FontAwesomeBase):
     NAME: ClassVar[str] = "fontawesome-brands"
     PREFIX: ClassVar[str] = "fab"
     DISPLAY_NAME: ClassVar[str] = "Font Awesome 6 Brands"
+    STYLE: ClassVar[str] = "brands"
 
     def get_download_urls(self, version: str) -> tuple[str, str]:
         return (
             f"{self.BASE_URL}/{version}/webfonts/fa-brands-400.ttf",
             f"{self.BASE_URL}/{version}/metadata/icons.json",
         )
-
-    def process_mapping(self, mapping_data: bytes) -> dict[str, str]:
-        data = load_json(mapping_data, return_type=dict)
-        return {name: info["unicode"] for name, info in data.items() if "brands" in info["styles"]}
 
 
 class CommunityMaterialDesignProvider(FontProvider):
