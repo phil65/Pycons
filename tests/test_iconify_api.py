@@ -1,12 +1,16 @@
 import email.utils
 import time
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import anyenv
 import pytest
 
 from pycons.iconify import api
 from pycons.iconify.errors import IconifyError, IconifyRateLimitError, IconNotFoundError
+
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 
 class FakeResponse:
@@ -105,12 +109,6 @@ class Recorder:
         return self.result
 
 
-@pytest.fixture
-def no_redirects(monkeypatch: pytest.MonkeyPatch) -> None:
-    api._resolve_redirects.cache_clear()
-    monkeypatch.setattr(anyenv, "request_sync", lambda *a, **kw: FakeResponse(200))
-
-
 def test_svg_params(monkeypatch: pytest.MonkeyPatch) -> None:
     fake = Recorder(b"<svg/>")
     monkeypatch.setattr(anyenv, "get_bytes_sync", fake)
@@ -193,7 +191,7 @@ def test_split_prefix_name() -> None:
     assert api._split_prefix_name(("mdi", "a", "b"), allow_many=True) == ("mdi", ("a", "b"))
 
 
-def test_cdn_fallback_on_server_error(monkeypatch: pytest.MonkeyPatch, no_redirects: None) -> None:
+def test_cdn_fallback_on_server_error(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv(api.CDN_ROOT_ENV, "https://a.example.com,https://b.example.com")
     urls: list[str] = []
 
@@ -211,7 +209,7 @@ def test_cdn_fallback_on_server_error(monkeypatch: pytest.MonkeyPatch, no_redire
     ]
 
 
-def test_cdn_not_found_is_final(monkeypatch: pytest.MonkeyPatch, no_redirects: None) -> None:
+def test_cdn_not_found_is_final(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv(api.CDN_ROOT_ENV, "https://a.example.com,https://b.example.com")
     fail = _raise_status(404)
     urls: list[str] = []
@@ -226,30 +224,74 @@ def test_cdn_not_found_is_final(monkeypatch: pytest.MonkeyPatch, no_redirects: N
     assert len(urls) == 1
 
 
-def test_resolve_redirects(monkeypatch: pytest.MonkeyPatch) -> None:
-    api._resolve_redirects.cache_clear()
-    responses = {
-        "https://cdn.example.com/@iconify-json/mdi/info.json": FakeResponse(
-            302, {"location": "/@iconify-json/mdi@1.2.3/info.json"}
-        ),
-        "https://cdn.example.com/@iconify-json/mdi@1.2.3/info.json": FakeResponse(200),
-    }
-    monkeypatch.setattr(anyenv, "request_sync", lambda method, url, **kw: responses[url])
-    resolved = api._resolve_redirects("https://cdn.example.com/@iconify-json/mdi/info.json")
-    assert resolved == "https://cdn.example.com/@iconify-json/mdi@1.2.3/info.json"
-
-
-def test_resolve_redirects_offline(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A network error keeps the URL, so cached responses stay usable."""
-    api._resolve_redirects.cache_clear()
+@pytest.mark.parametrize(
+    ("call", "helper"),
+    [
+        (lambda: api.svg("mdi:home"), "get_bytes_sync"),
+        (api.iconify_version, "get_text_sync"),
+        (lambda: api.search("home"), "get_json_sync"),
+        (lambda: api.icon_set("mdi"), "get_json_sync"),
+    ],
+)
+def test_network_error(
+    call: Callable[[], Any], helper: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Regression: network errors were raised as anyenv.RequestError."""
 
     def offline(*args: Any, **kwargs: Any) -> Any:
-        msg = "offline"
+        msg = "Request failed: offline"
         raise anyenv.RequestError(msg)
 
-    monkeypatch.setattr(anyenv, "request_sync", offline)
-    assert api._resolve_redirects("https://cdn.example.com/x") == "https://cdn.example.com/x"
-    api._resolve_redirects.cache_clear()
+    monkeypatch.setattr(anyenv, helper, offline)
+    with pytest.raises(IconifyError, match="offline: https://") as exc_info:
+        call()
+    assert isinstance(exc_info.value.__cause__, anyenv.RequestError)
+
+
+def test_unknown_icon_set(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Regression: the API answers with status 200 and the body `404`, which was returned."""
+    monkeypatch.setattr(anyenv, "get_json_sync", Recorder(404))
+    with pytest.raises(IconNotFoundError):
+        api.icon_data("nosuch", "home")
+
+
+def _json_error() -> Any:
+    msg = "Invalid JSON"
+    raise anyenv.JsonLoadError(msg)
+
+
+def test_cdn_fallback_on_html_answer(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Regression: an answer that is not JSON stopped the fallback."""
+    monkeypatch.setenv(api.CDN_ROOT_ENV, "https://a.example.com,https://b.example.com")
+
+    def get_json(url: str, **kwargs: Any) -> Any:
+        return _json_error() if url.startswith("https://a.") else {"prefix": "mdi", "icons": {}}
+
+    monkeypatch.setattr(anyenv, "get_json_sync", get_json)
+    assert api.icon_set("mdi")["prefix"] == "mdi"
+    monkeypatch.setenv(api.CDN_ROOT_ENV, "https://a.example.com")
+    with pytest.raises(IconifyError, match="not JSON"):
+        api.icon_set("mdi")
+
+
+def test_cached_html_answer_is_requested_again(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Regression: a cached answer that is not JSON failed until it expired."""
+
+    def get_json(url: str, *, cache: bool, **kwargs: Any) -> Any:
+        return _json_error() if cache else {"prefix": "mdi", "icons": {}}
+
+    monkeypatch.setattr(anyenv, "get_json_sync", get_json)
+    assert api.icon_set("mdi")["prefix"] == "mdi"
+
+
+def test_icon_set_needs_one_request(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Regression: an extra HEAD request failed the call, even if the data was cached."""
+    monkeypatch.setenv(api.CDN_ROOT_ENV, "https://no-head.example.com")
+    fake = Recorder({"prefix": "mdi", "icons": {}})
+    monkeypatch.setattr(anyenv, "get_json_sync", fake)
+    monkeypatch.setattr(anyenv, "request_sync", _raise_status(405))
+    assert api.icon_set("mdi")["prefix"] == "mdi"
+    assert len(fake.calls) == 1
 
 
 def test_collection_shape(monkeypatch: pytest.MonkeyPatch) -> None:

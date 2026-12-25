@@ -18,12 +18,10 @@ unpkg serves those.
 
 import contextlib
 import email.utils
-import functools
 import os
 import re
 import time
 from typing import TYPE_CHECKING, Any, Literal, cast, overload
-from urllib.parse import urljoin
 import warnings
 
 import anyenv
@@ -58,7 +56,6 @@ API_TIMEOUT = 10
 CDN_TIMEOUT = 60
 METADATA_TTL = "1d"
 DATA_TTL = "7d"
-MAX_REDIRECTS = 5
 
 
 def api_root() -> str:
@@ -100,6 +97,12 @@ def _translate_errors(url: str) -> Generator[None]:
             case code:
                 msg = f"HTTP {code}: {url}"
                 raise IconifyError(msg, url) from e
+    except anyenv.RequestError as e:
+        msg = f"{e}: {url}"
+        raise IconifyError(msg, url) from e
+    except anyenv.JsonLoadError as e:
+        msg = f"Response is not JSON: {url}"
+        raise IconifyError(msg, url) from e
 
 
 def _get_json[T](
@@ -113,9 +116,16 @@ def _get_json[T](
     # return_type is only used for typing: anyenv validates via isinstance without
     # pydantic (fails for TypedDicts), and validating whole icon sets would be slow.
     with _translate_errors(url):
-        data: Any = anyenv.get_json_sync(
-            url, params=params, timeout=timeout, cache=True, cache_ttl=ttl
-        )
+        try:
+            data: Any = anyenv.get_json_sync(
+                url, params=params, timeout=timeout, cache=True, cache_ttl=ttl
+            )
+        except anyenv.JsonLoadError:
+            # Maybe an old block or error page from the cache, which would fail until it expires
+            data = anyenv.get_json_sync(url, params=params, timeout=timeout, cache=False)
+    if data == 404:  # noqa: PLR2004
+        # The API's answer for an unknown icon set, sent with HTTP status 200
+        raise IconNotFoundError(url)
     return cast("T", data)
 
 
@@ -133,42 +143,21 @@ def _get_bytes(url: str, *, ttl: str, params: ParamsType | None = None) -> bytes
         )
 
 
-@functools.cache
-def _resolve_redirects(url: str) -> str:
-    """Return the final URL after redirects (e.g. unpkg's version redirect).
-
-    anyenv does not follow redirects. On network errors the URL is returned unchanged,
-    so cached responses stay usable offline.
-    """
-    for _ in range(MAX_REDIRECTS):
-        try:
-            with _translate_errors(url):
-                response = anyenv.request_sync("HEAD", url, timeout=API_TIMEOUT)
-        except anyenv.RequestError:
-            return url
-        if not 300 <= response.status_code < 400 or not (  # noqa: PLR2004
-            location := response.headers.get("location")
-        ):
-            return url
-        url = urljoin(url, location)
-    return url
-
-
 def _package_json[T](package: str, file: str, return_type: type[T]) -> T:
     """Fetch a file of an npm package, trying the CDN roots in order.
 
-    A 404 is final, other HTTP and network errors fall through to the next root.
+    A 404 is final, other errors fall through to the next root.
     """
     *fallbacks, last = cdn_roots()
     for root in fallbacks:
         try:
-            url = _resolve_redirects(f"{root}/{package}/{file}")
+            url = f"{root}/{package}/{file}"
             return _get_json(url, return_type, ttl=DATA_TTL, timeout=CDN_TIMEOUT)
         except IconNotFoundError:
             raise
-        except IconifyError, anyenv.RequestError:
+        except IconifyError:
             continue
-    url = _resolve_redirects(f"{last}/{package}/{file}")
+    url = f"{last}/{package}/{file}"
     return _get_json(url, return_type, ttl=DATA_TTL, timeout=CDN_TIMEOUT)
 
 
