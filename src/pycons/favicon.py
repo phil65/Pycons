@@ -1,5 +1,6 @@
 import re
 from typing import Literal
+import unicodedata
 import warnings
 
 
@@ -39,6 +40,7 @@ def get_favicon(
     if not domain:
         msg = f"No host name in URL: {url!r}"
         raise ValueError(msg)
+    domain = _to_ascii(domain)
 
     match provider:
         case "google":
@@ -61,6 +63,17 @@ def get_favicon(
         case _:
             msg = f"Invalid provider: {provider}"
             raise ValueError(msg)
+
+
+def _to_ascii(host: str) -> str:
+    """Return the ASCII form of a host name ("münchen.de" -> "xn--mnchen-3ya.de").
+
+    Like browsers do it. Python's "idna" codec follows the older standard, which turns
+    "straße.de" into the different domain "strasse.de".
+    """
+    host = unicodedata.normalize("NFKC", host).lower().replace("\u3002", ".")
+    labels = host.split(".")
+    return ".".join(x if x.isascii() else f"xn--{x.encode('punycode').decode()}" for x in labels)
 
 
 def _warn_dead_provider(provider: str) -> None:

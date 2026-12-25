@@ -26,6 +26,13 @@ from pycons.favicon import get_favicon
         ("user:secret@github.com//x", "https://icons.duckduckgo.com/ip3/github.com.ico"),
         ("//github.com/x", "https://icons.duckduckgo.com/ip3/github.com.ico"),
         (" HTTPS://github.com/x", "https://icons.duckduckgo.com/ip3/github.com.ico"),
+        # Regression: the services don't find names that are not in their ASCII form
+        ("https://München.de/x", "https://icons.duckduckgo.com/ip3/xn--mnchen-3ya.de.ico"),
+        ("mu\u0308nchen.de", "https://icons.duckduckgo.com/ip3/xn--mnchen-3ya.de.ico"),
+        ("straße.de", "https://icons.duckduckgo.com/ip3/xn--strae-oqa.de.ico"),
+        ("例え。テスト", "https://icons.duckduckgo.com/ip3/xn--r8jz45g.xn--zckzah.ico"),
+        ("xn--mnchen-3ya.de", "https://icons.duckduckgo.com/ip3/xn--mnchen-3ya.de.ico"),
+        ("http://[::1]:80/", "https://icons.duckduckgo.com/ip3/::1.ico"),
     ],
 )
 def test_favicon_domain(url: str, expected: str) -> None:
