@@ -242,6 +242,13 @@ def collection(
     aliases = data.get("aliases", {})
 
     visible = [name for name, icon in icons.items() if not icon.get("hidden")]
+    # Aliases that change their parent (e.g. flip it) are icons of their own, as in the API
+    plain_keys = {"parent", "hidden"}
+    visible += [
+        name
+        for name, alias in aliases.items()
+        if not alias.get("hidden") and not alias.keys() <= plain_keys
+    ]
     visible_set = set(visible)
     categories = {
         title: [name for name in names if name in visible_set]
@@ -263,7 +270,9 @@ def collection(
     if hidden:
         response["hidden"] = hidden
     if visible_aliases := {
-        name: alias["parent"] for name, alias in aliases.items() if not alias.get("hidden")
+        name: alias["parent"]
+        for name, alias in aliases.items()
+        if not alias.get("hidden") and name not in visible_set
     }:
         response["aliases"] = visible_aliases
     if "prefixes" in metadata:
